@@ -1,0 +1,3152 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Symulator Reaktora Jądrowego PWR | EJ Radom</title>
+
+    <!-- Leaflet CSS (regular link, not importmap) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <!-- Leaflet JS (regular script, not importmap) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Three.js Import Map -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <style>
+        /* ============================================================
+           CSS VARIABLES — DARK INDUSTRIAL THEME
+           ============================================================ */
+        :root {
+            /* Core palette */
+            --bg-deep:        #0b1019;
+            --bg-panel:       rgba(12, 18, 30, 0.82);
+            --bg-panel-hover: rgba(16, 24, 42, 0.92);
+            --bg-inset:       rgba(6, 10, 18, 0.6);
+            --bg-gauge:       rgba(0, 0, 0, 0.35);
+
+            /* Glassmorphism */
+            --glass-border:   rgba(64, 200, 255, 0.12);
+            --glass-glow:     rgba(0, 240, 255, 0.04);
+            --glass-blur:     16px;
+
+            /* Accent colors */
+            --cyan:           #00f0ff;
+            --cyan-dim:       rgba(0, 240, 255, 0.3);
+            --cyan-glow:      rgba(0, 240, 255, 0.08);
+            --green:          #00e896;
+            --green-dim:      rgba(0, 232, 150, 0.3);
+            --red:            #ff3b5c;
+            --red-dim:        rgba(255, 59, 92, 0.3);
+            --red-glow:       rgba(255, 59, 92, 0.15);
+            --orange:         #ffab40;
+            --orange-dim:     rgba(255, 171, 64, 0.3);
+            --yellow:         #ffe066;
+
+            /* Text */
+            --text-primary:   #e8edf3;
+            --text-secondary: #8899aa;
+            --text-dim:       #556677;
+            --text-accent:    var(--cyan);
+
+            /* Typography */
+            --font-display:   'DM Sans', 'Manrope', sans-serif;
+            --font-body:      'DM Sans', 'Manrope', sans-serif;
+            --font-mono:      'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+
+            /* Sizing */
+            --panel-width:    320px;
+            --panel-padding:  20px;
+            --border-radius:  12px;
+            --gap:            12px;
+
+            /* Transitions */
+            --ease-out:       cubic-bezier(0.16, 1, 0.3, 1);
+            --duration:       0.3s;
+        }
+
+        /* ============================================================
+           FONT IMPORTS
+           ============================================================ */
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+        /* ============================================================
+           RESET & BASE
+           ============================================================ */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            font-family: var(--font-body);
+            font-size: 14px;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* ============================================================
+           BACKGROUND — SUBTLE GRID + RADIAL GLOW
+           ============================================================ */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 60% at 50% 40%, rgba(0, 120, 200, 0.04) 0%, transparent 70%),
+                radial-gradient(ellipse 40% 30% at 20% 80%, rgba(0, 240, 255, 0.02) 0%, transparent 60%),
+                radial-gradient(ellipse 40% 30% at 80% 20%, rgba(255, 59, 92, 0.015) 0%, transparent 60%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(64, 200, 255, 0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(64, 200, 255, 0.015) 1px, transparent 1px);
+            background-size: 60px 60px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* ============================================================
+           MAIN 3-PANEL LAYOUT (CSS Grid)
+           ============================================================ */
+        #app {
+            position: relative;
+            z-index: 1;
+            display: grid;
+            grid-template-columns: var(--panel-width) 1fr var(--panel-width);
+            grid-template-rows: auto 1fr;
+            gap: var(--gap);
+            width: 100vw;
+            height: 100vh;
+            padding: var(--gap);
+        }
+
+        /* ============================================================
+           HEADER BAR
+           ============================================================ */
+        #header {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 20px;
+            background: var(--bg-panel);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            border-radius: var(--border-radius);
+            min-height: 52px;
+        }
+
+        #header .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #header .logo-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, var(--cyan) 0%, #0066cc 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--bg-deep);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
+        }
+
+        #header .logo-text {
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 16px;
+            letter-spacing: 0.02em;
+            color: var(--text-primary);
+        }
+
+        #header .logo-text span {
+            color: var(--cyan);
+        }
+
+        #header .header-meta {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+        }
+
+        #header .header-meta .fps-counter {
+            color: var(--green);
+        }
+
+        #header .header-meta .clock {
+            color: var(--text-dim);
+        }
+
+        /* ============================================================
+           GLASSMORPHISM PANEL BASE
+           ============================================================ */
+        .panel {
+            background: var(--bg-panel);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            border-radius: var(--border-radius);
+            overflow-y: auto;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        .panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.15), transparent);
+            pointer-events: none;
+        }
+
+        /* Custom scrollbar */
+        .panel::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .panel::-webkit-scrollbar-thumb {
+            background: var(--cyan-dim);
+            border-radius: 2px;
+        }
+
+        /* ============================================================
+           LEFT PANEL — STATUS & GAUGES
+           ============================================================ */
+        #panel-left {
+            padding: var(--panel-padding);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .panel-title {
+            font-family: var(--font-display);
+            font-weight: 600;
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(64, 200, 255, 0.06);
+            margin-bottom: 4px;
+        }
+
+        /* --- Gauge Card --- */
+        .gauge-card {
+            background: var(--bg-inset);
+            border: 1px solid rgba(64, 200, 255, 0.06);
+            border-radius: 8px;
+            padding: 14px 16px;
+            transition: border-color var(--duration) var(--ease-out);
+        }
+
+        .gauge-card:hover {
+            border-color: rgba(64, 200, 255, 0.15);
+        }
+
+        .gauge-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .gauge-label {
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+        }
+
+        .gauge-value {
+            font-family: var(--font-mono);
+            font-size: 20px;
+            font-weight: 500;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+        }
+
+        .gauge-value .unit {
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-left: 4px;
+            font-weight: 400;
+        }
+
+        .gauge-bar-track {
+            width: 100%;
+            height: 4px;
+            background: var(--bg-gauge);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+
+        .gauge-bar-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 0.5s var(--ease-out), background 0.5s var(--ease-out);
+            min-width: 0;
+        }
+
+        .gauge-bar-fill.cyan    { background: var(--cyan); box-shadow: 0 0 8px var(--cyan-dim); }
+        .gauge-bar-fill.green   { background: var(--green); box-shadow: 0 0 8px var(--green-dim); }
+        .gauge-bar-fill.red     { background: var(--red); box-shadow: 0 0 8px var(--red-dim); }
+        .gauge-bar-fill.orange  { background: var(--orange); box-shadow: 0 0 8px var(--orange-dim); }
+        .gauge-bar-fill.yellow  { background: var(--yellow); box-shadow: 0 0 8px rgba(255, 224, 102, 0.3); }
+
+        /* --- Status Light --- */
+        .status-light-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            background: var(--bg-inset);
+            border: 1px solid rgba(64, 200, 255, 0.06);
+            border-radius: 8px;
+        }
+
+        .status-light {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 12px var(--green-dim), 0 0 4px var(--green);
+            transition: background 0.4s, box-shadow 0.4s;
+            flex-shrink: 0;
+        }
+
+        .status-light.warning {
+            background: var(--orange);
+            box-shadow: 0 0 12px var(--orange-dim), 0 0 4px var(--orange);
+        }
+
+        .status-light.danger {
+            background: var(--red);
+            box-shadow: 0 0 12px var(--red-dim), 0 0 4px var(--red);
+            animation: pulse-danger 1s ease-in-out infinite;
+        }
+
+        @keyframes pulse-danger {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-light-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .status-light-state {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--green);
+            margin-left: auto;
+        }
+
+        /* --- Meltdown Integrity Bar --- */
+        .integrity-section {
+            background: var(--bg-inset);
+            border: 1px solid rgba(64, 200, 255, 0.06);
+            border-radius: 8px;
+            padding: 14px 16px;
+        }
+
+        .integrity-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .integrity-label {
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+        }
+
+        .integrity-value {
+            font-family: var(--font-mono);
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--green);
+        }
+
+        .integrity-bar-track {
+            width: 100%;
+            height: 8px;
+            background: var(--bg-gauge);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .integrity-bar-fill {
+            height: 100%;
+            width: 100%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, var(--red) 0%, var(--orange) 40%, var(--green) 100%);
+            box-shadow: 0 0 10px var(--green-dim);
+            transition: width 0.5s var(--ease-out);
+        }
+
+        /* --- Educational Note --- */
+        .edu-note {
+            background: var(--bg-inset);
+            border: 1px solid rgba(64, 200, 255, 0.06);
+            border-left: 3px solid var(--cyan);
+            border-radius: 0 8px 8px 0;
+            padding: 14px 16px;
+        }
+
+        .edu-note-title {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--cyan);
+            margin-bottom: 8px;
+        }
+
+        .edu-note-text {
+            font-size: 12px;
+            line-height: 1.6;
+            color: var(--text-secondary);
+        }
+
+        /* ============================================================
+           CENTER PANEL — THREE.JS CANVAS
+           ============================================================ */
+        #panel-center {
+            position: relative;
+            border-radius: var(--border-radius);
+            overflow: hidden;
+            background: var(--bg-deep);
+            border: 1px solid var(--glass-border);
+        }
+
+        #panel-center canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* Center overlay label */
+        .center-overlay {
+            position: absolute;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-dim);
+            background: rgba(11, 16, 25, 0.8);
+            padding: 6px 14px;
+            border-radius: 6px;
+            border: 1px solid rgba(64, 200, 255, 0.08);
+            pointer-events: none;
+            z-index: 10;
+            white-space: nowrap;
+        }
+
+        /* ============================================================
+           RIGHT PANEL — OPERATOR CONTROLS
+           ============================================================ */
+        #panel-right {
+            padding: var(--panel-padding);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* --- Control Section --- */
+        .control-section {
+            background: var(--bg-inset);
+            border: 1px solid rgba(64, 200, 255, 0.06);
+            border-radius: 8px;
+            padding: 16px;
+        }
+
+        .control-section-title {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 14px;
+        }
+
+        /* --- Slider Control --- */
+        .slider-group {
+            margin-bottom: 12px;
+        }
+
+        .slider-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .slider-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .slider-value {
+            font-family: var(--font-mono);
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--cyan);
+        }
+
+        .slider-input {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--bg-gauge);
+            outline: none;
+            cursor: pointer;
+        }
+
+        .slider-input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--cyan);
+            box-shadow: 0 0 10px var(--cyan-dim), 0 2px 6px rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+            transition: transform 0.15s var(--ease-out), box-shadow 0.15s;
+        }
+
+        .slider-input::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            box-shadow: 0 0 16px var(--cyan-dim), 0 2px 8px rgba(0, 0, 0, 0.5);
+        }
+
+        .slider-input::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--cyan);
+            border: none;
+            box-shadow: 0 0 10px var(--cyan-dim), 0 2px 6px rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+        }
+
+        /* --- Buttons --- */
+        .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid;
+            border-radius: 8px;
+            font-family: var(--font-display);
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all var(--duration) var(--ease-out);
+            outline: none;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 60%);
+            pointer-events: none;
+        }
+
+        /* SCRAM / AZ-5 — Emergency Red */
+        .btn-scram {
+            background: rgba(255, 59, 92, 0.12);
+            border-color: rgba(255, 59, 92, 0.3);
+            color: var(--red);
+            animation: pulse-scram 2s infinite ease-in-out;
+        }
+
+        .btn-scram:hover {
+            background: rgba(255, 59, 92, 0.22);
+            border-color: rgba(255, 59, 92, 0.5);
+            box-shadow: 0 0 24px var(--red-glow), 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-scram:active {
+            transform: scale(0.97);
+        }
+
+        @keyframes pulse-scram {
+            0% { box-shadow: 0 0 0 0 rgba(255, 59, 92, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 59, 92, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 59, 92, 0); }
+        }
+
+        .btn-start {
+            background: rgba(0, 232, 150, 0.1);
+            border-color: rgba(0, 232, 150, 0.25);
+            color: var(--green);
+        }
+
+        .btn-start:hover {
+            background: rgba(0, 232, 150, 0.2);
+            border-color: rgba(0, 232, 150, 0.45);
+            box-shadow: 0 0 24px rgba(0, 232, 150, 0.1), 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-start:active {
+            transform: scale(0.97);
+        }
+
+        /* Reset — Cyan */
+        .btn-reset {
+            background: rgba(0, 240, 255, 0.06);
+            border-color: rgba(0, 240, 255, 0.15);
+            color: var(--cyan);
+        }
+
+        .btn-reset:hover {
+            background: rgba(0, 240, 255, 0.14);
+            border-color: rgba(0, 240, 255, 0.35);
+            box-shadow: 0 0 24px var(--cyan-glow), 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-reset:active {
+            transform: scale(0.97);
+        }
+
+        /* --- Button Group --- */
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* --- Divider --- */
+        .control-divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(64, 200, 255, 0.08), transparent);
+            margin: 4px 0;
+        }
+
+        /* --- Legend / Info block in right panel --- */
+        .control-info {
+            font-size: 11px;
+            color: var(--text-dim);
+            line-height: 1.6;
+            padding: 10px 12px;
+            background: rgba(0, 240, 255, 0.02);
+            border-radius: 6px;
+            border: 1px solid rgba(64, 200, 255, 0.04);
+        }
+
+        .control-info strong {
+            color: var(--text-secondary);
+        }
+
+        /* ============================================================
+           MAP SECTION (Leaflet placeholder)
+           ============================================================ */
+        .map-container {
+            background: var(--bg-inset);
+            border: 1px solid rgba(64, 200, 255, 0.06);
+            border-radius: 8px;
+            overflow: hidden;
+            height: 180px;
+            position: relative;
+        }
+
+        .map-container .map-label {
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            z-index: 1000;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            background: rgba(11, 16, 25, 0.85);
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+
+        #leaflet-map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Override Leaflet tile brightness for dark theme */
+        .leaflet-tile-pane {
+            filter: brightness(0.6) contrast(1.15) saturate(0.3);
+        }
+
+        /* ============================================================
+           ANIMATIONS — PAGE LOAD STAGGER
+           ============================================================ */
+        @keyframes fadeSlideUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        #header {
+            animation: fadeSlideUp 0.6s var(--ease-out) 0.1s both;
+        }
+
+        #panel-left {
+            animation: fadeSlideUp 0.6s var(--ease-out) 0.2s both;
+        }
+
+        #panel-center {
+            animation: fadeSlideUp 0.6s var(--ease-out) 0.15s both;
+        }
+
+        #panel-right {
+            animation: fadeSlideUp 0.6s var(--ease-out) 0.25s both;
+        }
+
+        .gauge-card, .status-light-container, .integrity-section, .edu-note, .control-section, .map-container {
+            animation: fadeSlideUp 0.5s var(--ease-out) both;
+        }
+
+        #panel-left .gauge-card:nth-child(2) { animation-delay: 0.3s; }
+        #panel-left .gauge-card:nth-child(3) { animation-delay: 0.35s; }
+        #panel-left .gauge-card:nth-child(4) { animation-delay: 0.4s; }
+        #panel-left .gauge-card:nth-child(5) { animation-delay: 0.45s; }
+        #panel-left .gauge-card:nth-child(6) { animation-delay: 0.5s; }
+        #panel-left .status-light-container { animation-delay: 0.55s; }
+        #panel-left .integrity-section { animation-delay: 0.6s; }
+        #panel-left .edu-note { animation-delay: 0.65s; }
+
+        /* ============================================================
+           RESPONSIVE (graceful degradation below 1200px)
+           ============================================================ */
+        @media (max-width: 1200px) {
+            :root {
+                --panel-width: 260px;
+                --panel-padding: 14px;
+            }
+        }
+
+        @media (max-width: 960px) {
+            #app {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto auto 1fr auto;
+            }
+            #panel-center {
+                min-height: 400px;
+            }
+        }
+
+        /* ============================================================
+           NOISE OVERLAY (atmosphere)
+           ============================================================ */
+        #noise-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.018;
+            mix-blend-mode: overlay;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+            background-repeat: repeat;
+            background-size: 256px 256px;
+        }
+
+        /* ============================================================
+           WARNING OVERLAY — Meltdown stage alerts (Task 5)
+           ============================================================ */
+        #warning-overlay {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 2rem 4rem;
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: bold;
+            border-radius: 8px;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            z-index: 1000;
+            pointer-events: none;
+            text-align: center;
+            white-space: nowrap;
+            display: none;
+        }
+        #warning-overlay.visible {
+            display: block;
+        }
+        #warning-overlay.stage-warning {
+            background: rgba(255, 165, 0, 0.2);
+            color: #ffa500;
+            border: 2px solid #ffa500;
+            animation: warning-pulse 1.5s ease-in-out infinite;
+        }
+        #warning-overlay.stage-critical {
+            background: rgba(255, 0, 0, 0.3);
+            color: #ff0000;
+            border: 3px solid #ff0000;
+            animation: warning-pulse 0.8s ease-in-out infinite;
+        }
+        #warning-overlay.stage-meltdown {
+            background: rgba(255, 255, 255, 0.15);
+            color: #ffffff;
+            border: 4px solid #ff0000;
+            animation: warning-pulse 0.5s ease-in-out infinite;
+            box-shadow: 0 0 40px rgba(255, 0, 0, 0.8);
+        }
+        @keyframes warning-pulse {
+            0%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            50% { opacity: 0.7; transform: translate(-50%, -50%) scale(1.05); }
+        }
+
+        /* Gauge color states — overrides per meltdown stage (Task 5) */
+        .gauge-bar-fill.warn  { background: var(--orange); box-shadow: 0 0 8px var(--orange-dim); }
+        .gauge-bar-fill.critical-color { background: var(--red); box-shadow: 0 0 12px var(--red-dim); }
+        .gauge-bar-fill.melt  { background: #fff; box-shadow: 0 0 16px rgba(255,255,255,0.5); }
+
+        /* ============================================================
+           TASK 7 — MELTDOWN VISUAL ESCALATION OVERLAYS
+           ============================================================ */
+
+        /* Vignette overlay — stages 1-3 */
+        #fx-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 500;
+            opacity: 0;
+            transition: opacity 0.3s ease-out;
+        }
+        html[data-stage="1"] #fx-vignette {
+            background: radial-gradient(circle, transparent 40%, rgba(255, 170, 0, 0.3) 100%);
+            opacity: 1;
+        }
+        html[data-stage="2"] #fx-vignette {
+            background: radial-gradient(circle, transparent 30%, rgba(255, 69, 0, 0.4) 100%);
+            opacity: 1;
+        }
+        html[data-stage="3"] #fx-vignette {
+            background: radial-gradient(circle, transparent 20%, rgba(255, 0, 0, 0.6) 100%);
+            opacity: 1;
+        }
+
+        /* CRT Scanlines — stage 2+ */
+        #fx-scanlines {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 501;
+            opacity: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent 0px,
+                rgba(0, 0, 0, 0.15) 1px,
+                transparent 2px
+            );
+            transition: opacity 0.2s ease-out;
+        }
+        html[data-stage="2"] #fx-scanlines,
+        html[data-stage="3"] #fx-scanlines {
+            opacity: 1;
+        }
+
+        /* White flash overlay — stage 3 random bursts */
+        #fx-flash {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 502;
+            background: white;
+            opacity: 0;
+            transition: opacity 50ms linear;
+        }
+        #fx-flash.active {
+            opacity: 0.6;
+        }
+
+        /* Countdown overlay — stage 3 */
+        #countdown-overlay {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -150%);
+            font-family: var(--font-mono);
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #ffffff;
+            background: rgba(255, 0, 0, 0.2);
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            backdrop-filter: blur(10px);
+            z-index: 900;
+            pointer-events: none;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.2s ease-out;
+        }
+        html[data-stage="3"] #countdown-overlay {
+            opacity: 1;
+        }
+
+        /* Pulsing border — stage 1 */
+        html[data-stage="1"] body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            border: 3px solid rgba(255, 170, 0, 0);
+            pointer-events: none;
+            z-index: 600;
+            animation: pulse-border-amber 2s ease-in-out infinite;
+        }
+        @keyframes pulse-border-amber {
+            0%, 100% { border-color: rgba(255, 170, 0, 0); }
+            50% { border-color: rgba(255, 170, 0, 0.6); }
+        }
+
+        /* Stage 3 — SCRAM button disabled */
+        html[data-stage="3"] #btn-scram {
+            opacity: 0.45;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* Stage 3 — Alternating red/white border flash */
+        html[data-stage="3"] body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            border: 5px solid #ff0000;
+            pointer-events: none;
+            z-index: 601;
+            animation: alarm-flash 0.4s linear infinite;
+        }
+        @keyframes alarm-flash {
+            0%, 49% { border-color: #ff0000; }
+            50%, 100% { border-color: #ffffff; }
+        }
+
+        /* ============================================================
+           EXPLOSION EFFECTS (Task 8)
+           ============================================================ */
+        #explosion-flash {
+            position: fixed;
+            inset: 0;
+            background: #ffffff;
+            z-index: 9999;
+            pointer-events: none;
+            opacity: 0;
+            display: none;
+        }
+        #explosion-flash.active {
+            display: block;
+        }
+
+        #btn-map-skazenia {
+            position: fixed;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 5000;
+            display: none;
+            padding: 18px 36px;
+            font-family: var(--font-mono);
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(255, 59, 92, 0.85), rgba(255, 100, 50, 0.85));
+            border: 2px solid rgba(255, 100, 50, 0.6);
+            border-radius: 12px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 0 30px rgba(255, 59, 92, 0.4), 0 8px 24px rgba(0, 0, 0, 0.5);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            animation: btn-map-pulse 2s ease-in-out infinite;
+        }
+        #btn-map-skazenia:hover {
+            transform: translateX(-50%) scale(1.05);
+            box-shadow: 0 0 50px rgba(255, 59, 92, 0.6), 0 12px 32px rgba(0, 0, 0, 0.6);
+        }
+        @keyframes btn-map-pulse {
+            0%, 100% { box-shadow: 0 0 30px rgba(255, 59, 92, 0.4), 0 8px 24px rgba(0, 0, 0, 0.5); }
+            50% { box-shadow: 0 0 50px rgba(255, 59, 92, 0.7), 0 12px 32px rgba(0, 0, 0, 0.6); }
+        }
+
+        #btn-explosion-reset {
+            position: fixed;
+            bottom: 40px;
+            right: 40px;
+            z-index: 5000;
+            display: none;
+            padding: 14px 28px;
+            font-family: var(--font-mono);
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--cyan);
+            background: rgba(0, 240, 255, 0.08);
+            border: 1px solid rgba(0, 240, 255, 0.25);
+            border-radius: 10px;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        #btn-explosion-reset:hover {
+            background: rgba(0, 240, 255, 0.18);
+            border-color: rgba(0, 240, 255, 0.5);
+        }
+
+        /* ============================================================
+           RADIATION MAP VIEW (Task 9)
+           ============================================================ */
+        #radiation-map { position:fixed; inset:0; z-index:4000; display:none; background:#0b1019; }
+        #radiation-map .leaflet-container { width:100%; height:100%; }
+        #map-title { position:absolute; top:0; left:0; right:0; z-index:4500; padding:10px 20px; background:rgba(12,18,30,0.9); border-bottom:1px solid var(--glass-border); font-family:var(--font-mono); font-size:15px; font-weight:700; color:var(--cyan); text-align:center; letter-spacing:2px; pointer-events:none; }
+        #btn-back-reactor { position:absolute; bottom:20px; left:50%; transform:translateX(-50%); z-index:4500; padding:14px 28px; font-family:var(--font-mono); font-size:14px; font-weight:700; color:#fff; background:linear-gradient(135deg,rgba(0,240,255,0.25),rgba(0,200,255,0.15)); border:2px solid var(--cyan-dim); border-radius:10px; cursor:pointer; text-transform:uppercase; }
+        #btn-back-reactor:hover { background:rgba(0,240,255,0.2); border-color:var(--cyan); }
+        #radiation-canvas { position:absolute; inset:0; z-index:4001; pointer-events:none; }
+        /* Vertical slider support */
+        input[type=range][orient=vertical] {
+            writing-mode: bt-lr; /* IE */
+            -webkit-appearance: slider-vertical; /* WebKit */
+            width: 8px;
+            height: 175px;
+            padding: 0 5px;
+        }
+        /* Task 11 — Fade overlay */
+        #fade-overlay { position:fixed; inset:0; background:#000; opacity:0; z-index:9998; pointer-events:none; transition:opacity 500ms ease; }
+        /* Task 11 — Loading overlay */
+        #loading-overlay { position:fixed; inset:0; z-index:10000; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--bg-deep); color:var(--text-primary); font-family:var(--font-display); }
+        #loading-overlay .spinner { width:48px; height:48px; border:4px solid var(--glass-border); border-top-color:var(--cyan); border-radius:50%; animation:spin 1s linear infinite; margin-bottom:16px; }
+        @keyframes spin { to { transform:rotate(360deg); } }
+        #loading-overlay p { font-size:16px; letter-spacing:0.05em; color:var(--text-secondary); }
+        #loading-overlay .error-msg { color:var(--red); font-size:14px; margin-top:12px; max-width:500px; text-align:center; line-height:1.6; display:none; }
+        /* Task 11 — Button hover scale */
+        .btn:hover, #btn-explosion-reset:hover, #btn-back-reactor:hover { transform:scale(1.05); }
+        #btn-map-skazenia:hover { transform:translateX(-50%) scale(1.05); }
+        /* Task 11 — Console panel glow */
+        .panel-glow-green { box-shadow:0 0 20px rgba(0,255,0,0.2), inset 0 0 10px rgba(0,255,0,0.05) !important; transition:box-shadow 0.5s ease; }
+        .panel-glow-amber { box-shadow:0 0 20px rgba(255,191,0,0.35), inset 0 0 10px rgba(255,191,0,0.08) !important; transition:box-shadow 0.5s ease; }
+        .panel-glow-red { box-shadow:0 0 25px rgba(255,0,0,0.5), inset 0 0 12px rgba(255,0,0,0.1) !important; transition:box-shadow 0.5s ease; }
+        /* Task 11 — Console panel fade transition */
+        #panel-left, #panel-right { transition:opacity 500ms ease; }
+    </style>
+</head>
+<body>
+<div id="fade-overlay"></div>
+<div id="loading-overlay"><div class="spinner"></div><p>Ładowanie symulacji...</p><p class="error-msg" id="load-error"></p></div>
+
+<!-- Noise overlay for atmosphere -->
+<div id="noise-overlay"></div>
+
+<!-- ================================================================
+     MAIN APPLICATION LAYOUT
+     ================================================================ -->
+<div id="app">
+
+    <!-- ============================================================
+         HEADER BAR
+         ============================================================ -->
+    <header id="header">
+        <div class="logo">
+            <div class="logo-icon">⚛</div>
+            <div class="logo-text">Symulator <span>PWR</span> — Elektrownia Jądrowa Radom</div>
+        </div>
+        <div class="header-meta">
+            <span class="fps-counter" id="fps-display">-- FPS</span>
+            <span class="clock" id="clock-display">--:--:--</span>
+        </div>
+    </header>
+
+    <!-- ============================================================
+         LEFT PANEL — STATUS & GAUGES
+         ============================================================ -->
+    <aside id="panel-left" class="panel" data-panel="status">
+        <div class="panel-title">Parametry reaktora</div>
+
+        <!-- Gauge: Power -->
+        <div class="gauge-card" id="gauge-power">
+            <div class="gauge-header">
+                <span class="gauge-label">Moc cieplna</span>
+                <span class="gauge-value" id="val-power">0<span class="unit">MW</span></span>
+            </div>
+            <div class="gauge-bar-track">
+                <div class="gauge-bar-fill cyan" id="bar-power" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Gauge: Temperature -->
+        <div class="gauge-card" id="gauge-temp">
+            <div class="gauge-header">
+                <span class="gauge-label">Temperatura rdzenia</span>
+                <span class="gauge-value" id="val-temp">25<span class="unit">°C</span></span>
+            </div>
+            <div class="gauge-bar-track">
+                <div class="gauge-bar-fill orange" id="bar-temp" style="width: 8%"></div>
+            </div>
+        </div>
+
+        <!-- Gauge: Neutron Flux -->
+        <div class="gauge-card" id="gauge-neutrons">
+            <div class="gauge-header">
+                <span class="gauge-label">Strumień neutronów</span>
+                <span class="gauge-value" id="val-neutrons">0<span class="unit">n/cm²·s</span></span>
+            </div>
+            <div class="gauge-bar-track">
+                <div class="gauge-bar-fill green" id="bar-neutrons" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Gauge: Radiation -->
+        <div class="gauge-card" id="gauge-radiation">
+            <div class="gauge-header">
+                <span class="gauge-label">Poziom promieniowania</span>
+                <span class="gauge-value" id="val-radiation">0.12<span class="unit">µSv/h</span></span>
+            </div>
+            <div class="gauge-bar-track">
+                <div class="gauge-bar-fill yellow" id="bar-radiation" style="width: 1%"></div>
+            </div>
+        </div>
+
+        <!-- Gauge: Fission Rate -->
+        <div class="gauge-card" id="gauge-fission">
+            <div class="gauge-header">
+                <span class="gauge-label">Częstość rozszczepień</span>
+                <span class="gauge-value" id="val-fission">0<span class="unit">fis/s</span></span>
+            </div>
+            <div class="gauge-bar-track">
+                <div class="gauge-bar-fill cyan" id="bar-fission" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Status Light -->
+        <div class="status-light-container" id="status-container">
+            <div class="status-light" id="status-light"></div>
+            <span class="status-light-label">Stan reaktora</span>
+            <span class="status-light-state" id="status-state">WYŁĄCZONY</span>
+        </div>
+
+        <!-- Meltdown Integrity -->
+        <div class="integrity-section" id="integrity-section">
+            <div class="integrity-header">
+                <span class="integrity-label">Integralność obudowy</span>
+                <span class="integrity-value" id="val-integrity">100%</span>
+            </div>
+            <div class="integrity-bar-track">
+                <div class="integrity-bar-fill" id="bar-integrity" style="width: 100%"></div>
+            </div>
+        </div>
+
+        <!-- Educational Note -->
+        <div class="edu-note" id="edu-note">
+            <div class="edu-note-title">💡 Informacja edukacyjna</div>
+            <div class="edu-note-text" id="edu-note-text">
+                Reaktor wodny ciśnieniowy (PWR) wykorzystuje zwykłą wodę jako moderator
+                i chłodziwo. Pręty sterujące absorbują neutrony — ich wsunięcie hamuje
+                reakcję łańcuchową, a wysunięcie ją przyspiesza.<br><br>
+                <strong>Reakcja:</strong> <sup>235</sup>U + n &rarr; <sup>141</sup>Ba + <sup>92</sup>Kr + 3n + 200 MeV
+            </div>
+        </div>
+    </aside>
+
+    <!-- ============================================================
+         CENTER PANEL — THREE.JS 3D VIEWPORT
+         ============================================================ -->
+    <main id="panel-center" data-panel="viewport">
+        <!-- Three.js canvas will be appended here by script -->
+        <div class="center-overlay" id="center-overlay">
+            Widok 3D — obracaj myszą, zoom kółkiem
+        </div>
+    </main>
+
+    <!-- ============================================================
+         RIGHT PANEL — OPERATOR CONTROLS
+         ============================================================ -->
+    <aside id="panel-right" class="panel" data-panel="controls">
+        <div class="panel-title">Panel operatora</div>
+
+        <!-- Control Rod Slider -->
+        <div class="control-section" id="section-rods">
+            <div class="control-section-title">Pręty sterujące</div>
+            <div class="slider-group">
+                <div class="slider-header">
+                    <span class="slider-label">Pozycja prętów</span>
+                    <span class="slider-value" id="rod-value">100%</span>
+                </div>
+                <input
+                    type="range"
+                    class="slider-input"
+                    id="rod-slider"
+                    min="0"
+                    max="100"
+                    value="100"
+                    step="1" orient="vertical"
+                />
+            </div>
+            <div class="control-info">
+                <strong>100%</strong> = pręty całkowicie wsunięte (max. absorpcja)<br>
+                <strong>0%</strong> = pręty wysunięte (brak absorpcji — niebezpiecznie!)
+            </div>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- Emergency Controls -->
+        <div class="control-section" id="section-emergency">
+            <div class="control-section-title">Sterowanie awaryjne</div>
+            <div class="btn-group">
+                <button class="btn btn-scram" id="btn-scram" title="Awaryjne wyłączenie reaktora">
+                    <span>⚠</span> SCRAM / AZ-5
+                </button>
+            </div>
+            <div class="control-info" style="margin-top: 10px;">
+                Natychmiastowe wsunięcie wszystkich prętów sterujących.
+                Użyj w sytuacji awaryjnej.
+            </div>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- Start / Reset Controls -->
+        <div class="control-section" id="section-operations">
+            <div class="control-section-title">Operacje</div>
+            <div class="btn-group">
+                <button class="btn btn-start" id="btn-start">
+                    <span>▶</span> Uruchom reaktor
+                </button>
+                <button class="btn btn-reset" id="btn-reset">
+                    <span>↻</span> Resetuj symulację
+                </button>
+            </div>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- Leaflet Map -->
+        <div class="control-section" id="section-map">
+            <div class="control-section-title">Lokalizacja</div>
+            <div class="map-container">
+                <div class="map-label">EJ Radom — 51.40°N, 21.15°E</div>
+                <div id="leaflet-map"></div>
+            </div>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- Info block -->
+        <div class="control-section" id="section-about">
+            <div class="control-section-title">O symulatorze</div>
+            <div class="control-info">
+                Symulator reaktora jądrowego typu PWR. Model edukacyjny —
+                uproszczona fizyka neutronowa. Wizualizacja 3D z użyciem Three.js.
+                Wszystkie parametry są symulowane.
+            </div>
+        </div>
+    </aside>
+
+</div>
+<!-- END #app -->
+
+<!-- Warning overlay (Task 5) -->
+<div id="warning-overlay"></div>
+
+<!-- Task 7: Meltdown Visual Escalation Overlays -->
+<div id="fx-vignette"></div>
+<div id="fx-scanlines"></div>
+<div id="fx-flash"></div>
+<div id="countdown-overlay">STOPIENIE RDZENIA ZA <span id="countdown-seconds">--</span> SEKUND</div>
+
+<!-- Explosion flash overlay (Task 8) -->
+<div id="explosion-flash"></div>
+
+<!-- Post-explosion buttons (Task 8) -->
+<button id="btn-map-skazenia">☢ PRZEJDŹ DO MAPY SKAŻEŃ</button>
+<button id="btn-explosion-reset">↻ RESET</button>
+
+<!-- Radiation map container (Task 9) — hidden until showMapView() -->
+<div id="radiation-map">
+    <div id="map-title">☢ MAPA SKAŻEŃ RADIOAKTYWNYCH</div>
+    <div id="leaflet-host" style="width:100%;height:100%"></div>
+    <canvas id="radiation-canvas"></canvas>
+    <button id="btn-back-reactor">↩ POWRÓT DO REAKTORA</button>
+    <div id="radiation-timer" style="position:absolute;top:42px;left:50%;transform:translateX(-50%);z-index:4500;padding:6px 18px;background:rgba(12,18,30,0.9);border:1px solid var(--glass-border);border-radius:6px;font-family:var(--font-mono);font-size:13px;color:#f0c040;letter-spacing:1px">Czas od wybuchu: 0 godzin</div>
+    <div id="wind-arrow" style="position:absolute;top:80px;left:15px;z-index:4500;padding:6px 10px;background:rgba(12,18,30,0.85);border:1px solid var(--glass-border);border-radius:6px;font-family:var(--font-mono);font-size:11px;color:#8cf"><svg width="20" height="20" viewBox="0 0 20 20" style="vertical-align:middle"><line x1="4" y1="4" x2="16" y2="16" stroke="#8cf" stroke-width="2"/><polygon points="16,16 10,14 14,10" fill="#8cf"/></svg> NW→SE 15km/h</div>
+    <div id="sim-controls" style="position:absolute;top:80px;right:15px;z-index:4500;display:flex;gap:4px">
+        <button onclick="window.RADIATION_STATE&&(window.RADIATION_STATE.isRunning=!window.RADIATION_STATE.isRunning,this.textContent=window.RADIATION_STATE.isRunning?'⏸ Pauza':'▶ Start')" style="padding:5px 10px;font-family:var(--font-mono);font-size:11px;background:rgba(12,18,30,0.85);border:1px solid var(--glass-border);color:#ccc;border-radius:4px;cursor:pointer">⏸ Pauza</button>
+        <button onclick="window.RADIATION_STATE&&(window.RADIATION_STATE.speed=1)" style="padding:5px 8px;font-family:var(--font-mono);font-size:11px;background:rgba(12,18,30,0.85);border:1px solid var(--glass-border);color:#ccc;border-radius:4px;cursor:pointer">1x</button>
+        <button onclick="window.RADIATION_STATE&&(window.RADIATION_STATE.speed=2)" style="padding:5px 8px;font-family:var(--font-mono);font-size:11px;background:rgba(12,18,30,0.85);border:1px solid var(--glass-border);color:#ccc;border-radius:4px;cursor:pointer">2x</button>
+        <button onclick="window.RADIATION_STATE&&(window.RADIATION_STATE.speed=5)" style="padding:5px 8px;font-family:var(--font-mono);font-size:11px;background:rgba(12,18,30,0.85);border:1px solid var(--glass-border);color:#ccc;border-radius:4px;cursor:pointer;border-color:var(--cyan);color:var(--cyan)">5x</button>
+    </div>
+    <div id="map-legend" style="position:absolute;bottom:60px;right:10px;z-index:4500;padding:8px 12px;background:rgba(12,18,30,0.85);border:1px solid var(--glass-border);border-radius:8px;font-family:var(--font-mono);font-size:11px;color:#ccc;pointer-events:none">
+        <div style="margin-bottom:4px;color:var(--cyan);font-weight:700">SKAŻENIE RADIOAKTYWNE</div>
+        <div><span style="display:inline-block;width:12px;height:12px;background:rgba(255,255,0,0.5);border-radius:2px;vertical-align:middle"></span> 0.01–0.1 mSv/h</div>
+        <div><span style="display:inline-block;width:12px;height:12px;background:rgba(255,165,0,0.6);border-radius:2px;vertical-align:middle"></span> 0.1–1.0 mSv/h</div>
+        <div><span style="display:inline-block;width:12px;height:12px;background:rgba(255,0,0,0.7);border-radius:2px;vertical-align:middle"></span> 1–10 mSv/h</div>
+        <div><span style="display:inline-block;width:12px;height:12px;background:rgba(139,0,0,0.8);border-radius:2px;vertical-align:middle"></span> 10–100 mSv/h</div>
+        <div><span style="display:inline-block;width:12px;height:12px;background:rgba(128,0,128,0.9);border-radius:2px;vertical-align:middle"></span> >100 mSv/h</div>
+</div>
+
+<!-- ================================================================
+     THREE.JS SCENE INITIALIZATION (ES Module)
+     ================================================================ -->
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+try {
+
+    // ==============================================================
+    // TESTING HOOKS — exposed on window for QA
+    // ==============================================================
+    window.__fps = 0;
+    window.__errors = [];
+
+    // Intercept console.error
+    const _origConsoleError = console.error.bind(console);
+    console.error = function (...args) {
+        window.__errors.push(args.map(a => String(a)).join(' '));
+        _origConsoleError(...args);
+    };
+
+    // Global error handler
+    window.onerror = function (message, source, lineno, colno, error) {
+        window.__errors.push(`${message} at ${source}:${lineno}:${colno}`);
+    };
+
+    // Unhandled promise rejection
+    window.addEventListener('unhandledrejection', (event) => {
+        window.__errors.push(`Unhandled rejection: ${event.reason}`);
+    });
+
+    // ==============================================================
+    // THREE.JS SCENE SETUP
+    // ==============================================================
+    const container = document.getElementById('panel-center');
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x0b1019, 1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    container.appendChild(renderer.domElement);
+
+    // Scene
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0b1019, 0.008);
+
+    // Camera
+    const camera = new THREE.PerspectiveCamera(
+        50,                                        // FOV
+        container.clientWidth / container.clientHeight, // Aspect
+        0.1,                                       // Near
+        1000                                       // Far
+    );
+    camera.position.set(20, 15, 20);
+    camera.lookAt(0, 5, 0);
+
+    // Camera rig for shake (keeps OrbitControls stable)
+    const cameraRig = new THREE.Group();
+    cameraRig.name = 'cameraRig';
+    cameraRig.add(camera);
+    scene.add(cameraRig);
+
+    // Orbit Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3;
+    controls.maxDistance = 50;
+    controls.maxPolarAngle = Math.PI * 0.85;
+    controls.target.set(0, 5, 0);
+    controls.update();
+
+    // ==============================================================
+    // POST-PROCESSING (Bloom)
+    // ==============================================================
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.35, 0.72);
+    composer.addPass(bloomPass);
+    window.__composer = composer;
+    window.__bloomPass = bloomPass;
+
+    // ==============================================================
+    // LIGHTING
+    // ==============================================================
+
+    // Ambient — very dim baseline
+    const ambientLight = new THREE.AmbientLight(0x223344, 0.4);
+    scene.add(ambientLight);
+
+    // Directional — main key light (cool blue-white, from above-right)
+    const dirLight = new THREE.DirectionalLight(0xc8deff, 1.2);
+    dirLight.position.set(8, 15, 5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 60;
+    dirLight.shadow.camera.left = -15;
+    dirLight.shadow.camera.right = 15;
+    dirLight.shadow.camera.top = 15;
+    dirLight.shadow.camera.bottom = -15;
+    dirLight.shadow.bias = -0.001;
+    scene.add(dirLight);
+
+    // Fill light — subtle warm from opposite side
+    const fillLight = new THREE.DirectionalLight(0xffeedd, 0.2);
+    fillLight.position.set(-5, 3, -8);
+    scene.add(fillLight);
+
+    // Hemisphere — sky/ground color bleed
+    const hemiLight = new THREE.HemisphereLight(0x1a2a40, 0x0a0a0a, 0.3);
+    scene.add(hemiLight);
+
+    // ==============================================================
+    // GROUND REFERENCE (subtle grid helper)
+    // ==============================================================
+    const gridHelper = new THREE.GridHelper(30, 30, 0x1a2a3a, 0x111a24);
+    gridHelper.position.y = -0.01;
+    scene.add(gridHelper);
+
+    // ==============================================================
+    // 3D REACTOR MODEL — PWR Cross-Section
+    // ==============================================================
+
+    // Master group for all reactor components
+    const reactorGroup = new THREE.Group();
+    reactorGroup.name = 'reactorGroup';
+
+    // --- Dimensions (scaled: 1 unit ≈ 1 meter) ---
+    const VESSEL_RADIUS     = 2.0;       // 4m diameter
+    const VESSEL_HEIGHT     = 12.0;
+    const VESSEL_THICKNESS  = 0.15;
+    const FUEL_RADIUS       = 0.08;
+    const FUEL_HEIGHT       = 8.0;
+    const FUEL_COLS         = 8;
+    const FUEL_ROWS         = 10;
+    const FUEL_SPACING      = 0.35;      // center-to-center
+    const CONTROL_RADIUS    = 0.06;
+    const CONTROL_HEIGHT    = 8.5;
+    const WATER_RADIUS      = VESSEL_RADIUS - VESSEL_THICKNESS - 0.05;
+    const WATER_HEIGHT      = 10.0;
+    const BASE_RADIUS       = 2.6;
+    const BASE_HEIGHT       = 0.8;
+    const DOME_RADIUS       = VESSEL_RADIUS;
+
+    // Low-poly segment counts (budget: <50k triangles total)
+    const SEG_RADIAL = 16;
+    const SEG_HEIGHT = 1;
+
+    // --- Shared Materials ---
+    const matVesselOpaque = new THREE.MeshStandardMaterial({
+        color: 0x7a8a9a,
+        metalness: 0.7,
+        roughness: 0.35,
+        side: THREE.BackSide,
+    });
+
+    const matVesselFront = new THREE.MeshStandardMaterial({
+        color: 0x7a8a9a,
+        metalness: 0.7,
+        roughness: 0.35,
+        transparent: true,
+        opacity: 0.25,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+    });
+
+    const matFuel = new THREE.MeshStandardMaterial({
+        color: 0x5a1a1a,
+        metalness: 0.2,
+        roughness: 0.8,
+        emissive: 0x1a0505,
+        emissiveIntensity: 0.3,
+    });
+
+    const matControlRod = new THREE.MeshStandardMaterial({
+        color: 0xb0b8c0,
+        metalness: 0.8,
+        roughness: 0.25,
+    });
+
+    const matWater = new THREE.MeshStandardMaterial({
+        color: 0x0066ff,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+    });
+
+    const matBase = new THREE.MeshStandardMaterial({
+        color: 0x3a3a3a,
+        metalness: 0.5,
+        roughness: 0.6,
+    });
+
+    const matDome = new THREE.MeshStandardMaterial({
+        color: 0x7a8a9a,
+        metalness: 0.7,
+        roughness: 0.35,
+        transparent: true,
+        opacity: 0.4,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+    });
+
+    // --- Shared Geometries ---
+    const geoFuel = new THREE.CylinderGeometry(
+        FUEL_RADIUS, FUEL_RADIUS, FUEL_HEIGHT, SEG_RADIAL, SEG_HEIGHT
+    );
+    const geoControl = new THREE.CylinderGeometry(
+        CONTROL_RADIUS, CONTROL_RADIUS, CONTROL_HEIGHT, SEG_RADIAL, SEG_HEIGHT
+    );
+
+    // === PRESSURE VESSEL (two halves: back opaque, front transparent) ===
+
+    // Back half (opaque) — thetaStart=Math.PI, thetaLength=Math.PI
+    const geoVesselBack = new THREE.CylinderGeometry(
+        VESSEL_RADIUS, VESSEL_RADIUS, VESSEL_HEIGHT,
+        SEG_RADIAL, SEG_HEIGHT, true,   // openEnded
+        Math.PI, Math.PI                 // back half
+    );
+    const vesselBack = new THREE.Mesh(geoVesselBack, matVesselOpaque);
+    vesselBack.name = 'vesselBack';
+    vesselBack.position.y = VESSEL_HEIGHT / 2;
+    reactorGroup.add(vesselBack);
+
+    // Front half (transparent) — thetaStart=0, thetaLength=Math.PI
+    const geoVesselFront = new THREE.CylinderGeometry(
+        VESSEL_RADIUS, VESSEL_RADIUS, VESSEL_HEIGHT,
+        SEG_RADIAL, SEG_HEIGHT, true,   // openEnded
+        0, Math.PI                       // front half
+    );
+    const vesselFront = new THREE.Mesh(geoVesselFront, matVesselFront);
+    vesselFront.name = 'vesselFront';
+    vesselFront.position.y = VESSEL_HEIGHT / 2;
+    vesselFront.renderOrder = 1;         // render after opaque objects
+    reactorGroup.add(vesselFront);
+
+    // === VESSEL HEAD (dome / hemisphere on top) ===
+    const geoDome = new THREE.SphereGeometry(
+        DOME_RADIUS, SEG_RADIAL, 8,
+        0, Math.PI * 2,                  // full revolution
+        0, Math.PI / 2                   // top hemisphere only
+    );
+    const dome = new THREE.Mesh(geoDome, matDome);
+    dome.name = 'vesselDome';
+    dome.position.y = VESSEL_HEIGHT;     // sits on top of vessel
+    dome.renderOrder = 1;
+    reactorGroup.add(dome);
+
+    // === VESSEL BOTTOM CAP (flat disc) ===
+    const geoBottomCap = new THREE.CircleGeometry(VESSEL_RADIUS, SEG_RADIAL);
+    const bottomCap = new THREE.Mesh(geoBottomCap, matVesselOpaque.clone());
+    bottomCap.material.side = THREE.DoubleSide;
+    bottomCap.name = 'vesselBottomCap';
+    bottomCap.rotation.x = -Math.PI / 2;
+    bottomCap.position.y = 0.01;         // just above base
+    reactorGroup.add(bottomCap);
+
+    // === FUEL ROD GRID (8 cols × 10 rows = 80 rods) ===
+    const fuelRodMeshes = [];
+
+    // Center the grid inside vessel
+    const gridWidth  = (FUEL_COLS - 1) * FUEL_SPACING;
+    const gridDepth  = (FUEL_ROWS - 1) * FUEL_SPACING;
+    const gridOffsetX = -gridWidth / 2;
+    const gridOffsetZ = -gridDepth / 2;
+
+    for (let col = 0; col < FUEL_COLS; col++) {
+        for (let row = 0; row < FUEL_ROWS; row++) {
+            const rod = new THREE.Mesh(geoFuel, matFuel);
+            rod.name = `fuelRod_${col}_${row}`;
+            rod.position.set(
+                gridOffsetX + col * FUEL_SPACING,
+                FUEL_HEIGHT / 2 + 1.0,     // raised above base, centered
+                gridOffsetZ + row * FUEL_SPACING
+            );
+            rod.castShadow = true;
+            rod.receiveShadow = true;
+            fuelRodMeshes.push(rod);
+            reactorGroup.add(rod);
+        }
+    }
+
+    // === CONTROL ROD ASSEMBLIES (8, one per fuel column) ===
+    const controlRodMeshes = [];
+
+    for (let col = 0; col < FUEL_COLS; col++) {
+        const crod = new THREE.Mesh(geoControl, matControlRod);
+        crod.name = `controlRod_${col}`;
+        // Fully inserted: center aligned with fuel rods
+        crod.position.set(
+            gridOffsetX + col * FUEL_SPACING,
+            CONTROL_HEIGHT / 2 + 1.0,      // same vertical center as fuel
+            0                               // centered in Z across row span
+        );
+        crod.castShadow = true;
+        controlRodMeshes.push(crod);
+        reactorGroup.add(crod);
+    }
+
+    // === WATER / COOLANT VOLUME ===
+    const geoWater = new THREE.CylinderGeometry(
+        WATER_RADIUS, WATER_RADIUS, WATER_HEIGHT, SEG_RADIAL, SEG_HEIGHT
+    );
+    const waterMesh = new THREE.Mesh(geoWater, matWater);
+    waterMesh.name = 'waterCoolant';
+    waterMesh.position.y = WATER_HEIGHT / 2 + 0.5;
+    waterMesh.renderOrder = 2;            // render after vessel
+    reactorGroup.add(waterMesh);
+
+    // === REACTOR BASE / PEDESTAL ===
+    const geoBase = new THREE.CylinderGeometry(
+        BASE_RADIUS, BASE_RADIUS + 0.3, BASE_HEIGHT, SEG_RADIAL, SEG_HEIGHT
+    );
+    const baseMesh = new THREE.Mesh(geoBase, matBase);
+    baseMesh.name = 'reactorBase';
+    baseMesh.position.y = -BASE_HEIGHT / 2;
+    baseMesh.receiveShadow = true;
+    reactorGroup.add(baseMesh);
+
+    // === Add reactor group to scene ===
+    scene.add(reactorGroup);
+
+    // === Expose globals for Tasks 5-6 ===
+    window.reactorGroup = reactorGroup;
+    window.controlRodMeshes = controlRodMeshes;
+    window.waterMesh = waterMesh;
+    window.fuelRodMeshes = fuelRodMeshes;
+
+    // ==============================================================
+    // REACTOR PHYSICS ENGINE — Pure State Management (Task 4)
+    // ==============================================================
+
+    // --- Meltdown thresholds ---
+    const THRESHOLDS = {
+        warnPower: 1500,   // stage 0 → 1
+        critPower: 2500,   // stage 1 → 2
+        meltPower: 3500,   // stage 2 → 3
+        boomPower: 5000,   // stage 3 → 4 (OR)
+        boomTemp:  2137    // stage 3 → 4 (explosion trigger)
+    };
+
+    // --- Reactor state object (exposed on window for QA) ---
+    const REACTOR_STATE = {
+        isRunning: false,
+        isScrammed: false,
+
+        rodsInsertion: 100,        // 100% = fully inserted (safe)
+        targetRodInsertion: 100,
+
+        fissionRate: 0,
+        neutronFlux: 0,
+        powerMW: 0,
+        tempCore: 290,             // Normal PWR operating temp ~290°C
+        radiationLevel: 0.1,       // Background ~0.1 µSv/h
+        waterHeat: 290,
+
+        meltdownStage: 0,          // 0=OK, 1=WARNING, 2=CRITICAL, 3=MELTDOWN, 4=EXPLOSION
+        coreIntegrity: 100,        // 100% → 0%
+        peakTempCore: 290,         // Track peak temp for QA verification
+        peakPowerMW: 0,            // Track peak power for QA verification
+    };
+    window.REACTOR_STATE = REACTOR_STATE;
+    // power alias for QA compatibility (actual field is powerMW)
+    Object.defineProperty(REACTOR_STATE, 'power', {
+        get() { return this.powerMW; },
+        set(v) { this.powerMW = v; },
+        enumerable: true, configurable: true
+    });
+
+    // --- Physics update function (called every frame) ---
+    function updatePhysics(dt) {
+        const S = REACTOR_STATE;
+
+        // If not running or already exploded, minimal updates only
+        if (!S.isRunning || S.meltdownStage === 4) {
+            // Post-explosion: radiation decays very slowly
+            if (S.meltdownStage === 4) {
+                S.radiationLevel = Math.max(S.radiationLevel * (1 - 0.001 * dt), 5000);
+                S.tempCore = Math.max(S.tempCore - 0.5 * dt, 290);
+            }
+            return;
+        }
+
+        // --- SCRAM logic ---
+        // Works ONLY at stages 0-2 (before point of no return)
+        if (S.isScrammed && S.meltdownStage < 3) {
+            S.targetRodInsertion = 100; // Slam rods fully in
+        }
+
+        // --- Smooth rod movement (interpolation) ---
+        const rodDiff = S.targetRodInsertion - S.rodsInsertion;
+        if (Math.abs(rodDiff) > 0.01) {
+            // SCRAM is fast (3.0/s), normal movement is slower (1.0/s)
+            const rodSpeed = S.isScrammed ? 3.0 : 1.0;
+            S.rodsInsertion += rodDiff * rodSpeed * dt;
+            S.rodsInsertion = Math.max(0, Math.min(100, S.rodsInsertion));
+        } else {
+            S.rodsInsertion = S.targetRodInsertion;
+        }
+
+        // --- Reactivity from rod position ---
+        // 100% inserted = 0 reactivity, 0% inserted = max reactivity
+        const reactivity = (100 - S.rodsInsertion) / 100; // 0..1
+
+        // --- Fission rate ---
+        // Exponential growth when supercritical (reactivity > 0.5)
+        const targetFission = reactivity * reactivity * 10; // Nonlinear
+        S.fissionRate += (targetFission - S.fissionRate) * 0.8 * dt;
+        S.fissionRate = Math.max(0, S.fissionRate);
+
+        // --- Neutron flux ---
+        const targetNeutrons = S.fissionRate * 2.5e14;
+        S.neutronFlux += (targetNeutrons - S.neutronFlux) * 0.5 * dt;
+        S.neutronFlux = Math.max(0, S.neutronFlux);
+
+        // --- Power (MW) ---
+        // Power scales with fission rate, with exponential boost at high reactivity
+        let targetPower = S.fissionRate * 2000;
+        if (reactivity > 0.8) {
+            targetPower += (reactivity - 0.8) * 10000; // Runaway boost
+        }
+        if (reactivity > 0.95) {
+            targetPower += (reactivity - 0.95) * 40000; // Extreme runaway
+        }
+        // Meltdown stage 3+ amplifies power
+        if (S.meltdownStage >= 3) {
+            targetPower *= 1.8;
+        }
+        S.powerMW += (targetPower - S.powerMW) * 0.5 * dt;
+        S.powerMW = Math.max(0, S.powerMW);
+        S.peakPowerMW = Math.max(S.peakPowerMW, S.powerMW);
+
+        // --- Temperature (NONLINEAR MODEL — NOT asymptotic!) ---
+        // Base heating proportional to power
+        let tempDelta = S.powerMW * 0.03;
+
+        // Exponential zone 1: above 2000MW — additional heating
+        if (S.powerMW > 2000) {
+            tempDelta += (S.powerMW - 2000) * 0.015;
+        }
+
+        // Exponential zone 2: above 3000MW — acceleration
+        if (S.powerMW > 3000) {
+            tempDelta += (S.powerMW - 3000) * 0.03;
+        }
+
+        // Meltdown stage 3+: runaway reaction bonuses
+        if (S.meltdownStage >= 3) {
+            tempDelta += 0.3;  // Direct temp boost per tick
+            tempDelta *= 1.5;  // Amplify all heating
+        }
+
+        // Apply heating with dt
+        S.tempCore += tempDelta * dt;
+
+        // Positive feedback above 350°C (thermal runaway) — scales with power
+        // Only significant at high power; negligible at normal operating levels
+        if (S.tempCore > 350 && S.powerMW > 1000) {
+            const feedbackStrength = Math.min(1.0, (S.powerMW - 1000) / 3000);  // 0→1 over 1000-4000MW
+            S.tempCore += (S.tempCore - 350) * 0.15 * feedbackStrength * dt;
+        }
+
+        // Cooling: proportional to temp above ambient
+        // Stronger when rods inserted (low power), weaker during meltdown
+        const coolingRate = (S.meltdownStage >= 3) ? 0.02 : 0.08;
+        S.tempCore -= (S.tempCore - 290) * coolingRate * dt;
+
+        // Clamp minimum
+        S.tempCore = Math.max(290, S.tempCore);
+        S.peakTempCore = Math.max(S.peakTempCore, S.tempCore);
+
+        // --- Water temperature (follows core with delay) ---
+        S.waterHeat += (S.tempCore - S.waterHeat) * 0.1 * dt;
+
+        // --- Radiation level (µSv/h) ---
+        let baseRadiation = 0.1 + S.powerMW * 0.001;
+        if (S.meltdownStage >= 2) {
+            baseRadiation += S.powerMW * 0.05;
+        }
+        if (S.meltdownStage >= 3) {
+            baseRadiation += S.powerMW * 0.5;
+        }
+        S.radiationLevel += (baseRadiation - S.radiationLevel) * 1.0 * dt;
+        S.radiationLevel = Math.max(0.1, S.radiationLevel);
+
+        // --- Core integrity ---
+        if (S.meltdownStage >= 2) {
+            const degradeRate = S.meltdownStage >= 3 ? 2.0 : 0.3;
+            S.coreIntegrity -= degradeRate * dt;
+            S.coreIntegrity = Math.max(0, S.coreIntegrity);
+        }
+
+        // --- MELTDOWN STATE MACHINE ---
+        // Transitions are ONE-WAY (stage never decreases)
+        if (S.meltdownStage === 0 && S.powerMW > THRESHOLDS.warnPower) {
+            S.meltdownStage = 1;
+        }
+        if (S.meltdownStage === 1 && S.powerMW > THRESHOLDS.critPower) {
+            S.meltdownStage = 2;
+        }
+        if (S.meltdownStage === 2 && S.powerMW > THRESHOLDS.meltPower) {
+            S.meltdownStage = 3;
+        }
+        if (S.meltdownStage === 3 && (S.powerMW > THRESHOLDS.boomPower || S.tempCore > THRESHOLDS.boomTemp)) {
+            // === EXPLOSION ===
+            S.meltdownStage = 4;
+            S.coreIntegrity = 0;
+            S.radiationLevel = Math.max(S.radiationLevel, 50000); // Massive spike
+            S.powerMW = 0;        // Reactor destroyed — no more fission
+            S.fissionRate = 0;
+            S.neutronFlux = 0;
+        }
+    }
+
+    window.updatePhysics = updatePhysics;
+    // --- Fade transition helpers (Task 11) ---
+    const fadeOverlay = document.getElementById('fade-overlay');
+    function fadeToBlack(duration = 500) {
+        return new Promise(resolve => {
+            fadeOverlay.style.pointerEvents = 'all';
+            fadeOverlay.style.transition = `opacity ${duration}ms ease`;
+            fadeOverlay.style.opacity = '1';
+            setTimeout(resolve, duration);
+        });
+    }
+    function fadeFromBlack(duration = 500) {
+        return new Promise(resolve => {
+            fadeOverlay.style.transition = `opacity ${duration}ms ease`;
+            fadeOverlay.style.opacity = '0';
+            setTimeout(() => { fadeOverlay.style.pointerEvents = 'none'; resolve(); }, duration);
+        });
+    }
+
+    // --- Comprehensive reset (Task 11) ---
+    function resetReactorState() {
+        const S = REACTOR_STATE;
+        S.isRunning = false; S.isScrammed = false;
+        S.rodsInsertion = 100; S.targetRodInsertion = 100;
+        S.fissionRate = 0; S.neutronFlux = 0; S.powerMW = 0;
+        S.tempCore = 290; S.radiationLevel = 0.1; S.waterHeat = 290;
+        S.meltdownStage = 0; S.coreIntegrity = 100;
+        S.peakTempCore = 290; S.peakPowerMW = 0;
+        // Reset meltdown overlays
+        document.documentElement.removeAttribute('data-stage');
+        ['fx-vignette','fx-scanlines','fx-flash','countdown-overlay'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.opacity = '0';
+        });
+        // Restore panels
+        const pl = document.getElementById('panel-left'), pr = document.getElementById('panel-right');
+        if (pl) { pl.style.opacity = '1'; pl.style.pointerEvents = ''; }
+        if (pr) { pr.style.opacity = '1'; pr.style.pointerEvents = ''; }
+        [pl, pr].forEach(p => { if (p) p.classList.remove('panel-glow-green','panel-glow-amber','panel-glow-red'); });
+        // Reset 3D scene objects
+        if (Array.isArray(window.controlRodMeshes)) {
+            window.controlRodMeshes.forEach(m => m.position.y = 5.25);
+        }
+        if (window.waterMesh && window.waterMesh.material) {
+            const wm = window.waterMesh.material;
+            wm.color.setHex(0x0066ff); wm.opacity = 0.3;
+            if (wm.emissive) { wm.emissive.setHex(0x0066ff); wm.emissiveIntensity = 0; }
+        }
+        if (Array.isArray(window.fuelRodMeshes)) {
+            window.fuelRodMeshes.forEach(m => {
+                m.material.color.setHex(0x5a1a1a);
+                m.material.emissive.setHex(0x1a0505);
+                m.material.emissiveIntensity = 0.3;
+            });
+        }
+        // Restore camera + rendering defaults
+        camera.position.set(20, 15, 20); controls.target.set(0, 5, 0);
+        controls.enabled = true; controls.update();
+        cameraRig.position.set(0, 0, 0);
+        scene.fog.density = 0.008;
+        ambientLight.intensity = 0.4; dirLight.intensity = 1.2;
+        bloomPass.strength = 0.75; renderer.toneMappingExposure = 1.0;
+        reactorGroup.visible = true;
+        // Hide explosion/map buttons
+        document.getElementById('explosion-flash').style.display = 'none';
+        document.getElementById('btn-map-skazenia').style.display = 'none';
+        document.getElementById('btn-explosion-reset').style.display = 'none';
+        document.getElementById('warning-overlay').style.display = 'none';
+    }
+    window.resetReactorState = resetReactorState;
+
+    // ==============================================================
+    // GAUGE UI UPDATE FUNCTIONS (Task 5)
+    // ==============================================================
+
+    // Pre-cache DOM references (no per-frame allocation)
+    const gaugeEls = {
+        valPower:     document.getElementById('val-power'),
+        valTemp:      document.getElementById('val-temp'),
+        valNeutrons:  document.getElementById('val-neutrons'),
+        valRadiation: document.getElementById('val-radiation'),
+        valFission:   document.getElementById('val-fission'),
+        valIntegrity: document.getElementById('val-integrity'),
+        barPower:     document.getElementById('bar-power'),
+        barTemp:      document.getElementById('bar-temp'),
+        barNeutrons:  document.getElementById('bar-neutrons'),
+        barRadiation: document.getElementById('bar-radiation'),
+        barFission:   document.getElementById('bar-fission'),
+        barIntegrity: document.getElementById('bar-integrity'),
+        statusLight:  document.getElementById('status-light'),
+        statusState:  document.getElementById('status-state'),
+        warningOverlay: document.getElementById('warning-overlay'),
+    };
+
+    /**
+     * Update gauge color classes based on meltdown stage.
+     * cyan (safe) → orange (warn) → red (critical) → white (melt)
+     */
+    function updateGaugeColors(stage) {
+        const bars = [
+            gaugeEls.barPower, gaugeEls.barTemp, gaugeEls.barNeutrons,
+            gaugeEls.barRadiation, gaugeEls.barFission
+        ];
+        let colorClass;
+        if (stage === 0) colorClass = 'cyan';
+        else if (stage === 1) colorClass = 'warn';
+        else if (stage === 2) colorClass = 'critical-color';
+        else colorClass = 'melt';
+
+        bars.forEach(bar => {
+            bar.className = 'gauge-bar-fill ' + colorClass;
+        });
+
+        // Integrity bar: green → orange → red
+        const S = REACTOR_STATE;
+        if (S.coreIntegrity > 60) {
+            gaugeEls.barIntegrity.style.background = 'var(--green)';
+        } else if (S.coreIntegrity > 30) {
+            gaugeEls.barIntegrity.style.background = 'var(--orange)';
+        } else {
+            gaugeEls.barIntegrity.style.background = 'var(--red)';
+        }
+    }
+
+    /**
+     * Update warning overlay based on meltdown stage.
+     */
+    function updateWarningOverlay(stage) {
+        const overlay = gaugeEls.warningOverlay;
+        if (stage === 1) {
+            overlay.textContent = '⚠ OSTRZEŻENIE — MOC POWYŻEJ NORMY';
+            overlay.className = 'visible stage-warning';
+        } else if (stage === 2) {
+            overlay.textContent = '🔴 KRYTYCZNY — NATYCHMIAST SCRAM';
+            overlay.className = 'visible stage-critical';
+        } else if (stage >= 3) {
+            overlay.textContent = '☢ STOPIENIE RDZENIA — SCRAM ZABLOKOWANY';
+            overlay.className = 'visible stage-meltdown';
+        } else {
+            overlay.className = '';
+            overlay.textContent = '';
+        }
+    }
+
+    /**
+     * Update status light and label based on meltdown stage.
+     */
+    function updateStatusLight(stage) {
+        const light = gaugeEls.statusLight;
+        const label = gaugeEls.statusState;
+        const S = REACTOR_STATE;
+
+        if (!S.isRunning) {
+            light.className = 'status-light';
+            label.textContent = 'WYŁĄCZONY';
+            label.style.color = 'var(--text-secondary)';
+        } else if (stage === 0) {
+            light.className = 'status-light';
+            label.textContent = 'NORMALNY';
+            label.style.color = 'var(--green)';
+        } else if (stage === 1) {
+            light.className = 'status-light warning';
+            label.textContent = 'OSTRZEŻENIE';
+            label.style.color = 'var(--orange)';
+        } else if (stage >= 2) {
+            light.className = 'status-light danger';
+            label.textContent = stage >= 4 ? 'ZNISZCZONY' : 'KRYTYCZNY';
+            label.style.color = 'var(--red)';
+        }
+    }
+
+    /**
+     * Master gauge update — called every frame after updatePhysics(dt).
+     */
+    function updateGauges() {
+        const S = REACTOR_STATE;
+
+        // --- Power ---
+        gaugeEls.valPower.innerHTML = Math.round(S.powerMW) + '<span class="unit">MW</span>';
+        const powerPct = Math.min((S.powerMW / 6000) * 100, 100);
+        gaugeEls.barPower.style.width = powerPct + '%';
+
+        // --- Temperature ---
+        gaugeEls.valTemp.innerHTML = Math.round(S.tempCore) + '<span class="unit">°C</span>';
+        const tempPct = Math.min(Math.max(((S.tempCore - 290) / 150) * 100, 0), 100);
+        gaugeEls.barTemp.style.width = tempPct + '%';
+
+        // --- Neutron Flux (scientific notation) ---
+        gaugeEls.valNeutrons.innerHTML = S.neutronFlux.toExponential(2) + '<span class="unit">n/cm²·s</span>';
+        const neutronPct = Math.min((S.neutronFlux / 2.5e15) * 100, 100);
+        gaugeEls.barNeutrons.style.width = neutronPct + '%';
+
+        // --- Radiation ---
+        gaugeEls.valRadiation.innerHTML = S.radiationLevel.toFixed(2) + '<span class="unit">µSv/h</span>';
+        const radPct = S.radiationLevel <= 0.1 ? 1 : Math.min((Math.log10(S.radiationLevel / 0.1) / 5) * 100, 100);
+        gaugeEls.barRadiation.style.width = radPct + '%';
+
+        // --- Fission Rate ---
+        gaugeEls.valFission.innerHTML = Math.round(S.fissionRate) + '<span class="unit">fis/s</span>';
+        const fissionPct = Math.min((S.fissionRate / 10) * 100, 100);
+        gaugeEls.barFission.style.width = fissionPct + '%';
+
+        // --- Core Integrity ---
+        gaugeEls.valIntegrity.textContent = Math.round(S.coreIntegrity) + '%';
+        gaugeEls.barIntegrity.style.width = S.coreIntegrity + '%';
+
+        // --- Color coding & overlays ---
+        updateGaugeColors(S.meltdownStage);
+        updateWarningOverlay(S.meltdownStage);
+        updateStatusLight(S.meltdownStage);
+
+        // Panel glow based on meltdownStage (Task 11)
+        const _pl = document.getElementById('panel-left'), _pr = document.getElementById('panel-right');
+        ['panel-glow-green','panel-glow-amber','panel-glow-red'].forEach(c => { _pl.classList.remove(c); _pr.classList.remove(c); });
+        if (S.isRunning) {
+            const gc = S.meltdownStage === 0 ? 'panel-glow-green' : S.meltdownStage === 1 ? 'panel-glow-amber' : 'panel-glow-red';
+            _pl.classList.add(gc); _pr.classList.add(gc);
+        }
+    }
+    window.updateGauges = updateGauges;
+
+    // ==============================================================
+    // 3D VISUAL EFFECTS — driven by REACTOR_STATE (Task 6)
+    // ==============================================================
+    const rodInsertedY = 5.25;
+    const rodWithdrawnY = 10.0;
+    const fuelNoise = Array.isArray(window.fuelRodMeshes)
+        ? window.fuelRodMeshes.map((_, i) => {
+            // Deterministic per-rod variance, stable across frames
+            const x = Math.sin((i + 1) * 12.9898) * 43758.5453;
+            return x - Math.floor(x);
+        })
+        : [];
+
+    function clamp01(v) {
+        return Math.min(Math.max(v, 0), 1);
+    }
+
+    function updateControlRodPositions(rodsInsertion) {
+        if (!Array.isArray(window.controlRodMeshes)) return;
+        const t = clamp01(1 - rodsInsertion / 100);
+        const targetY = rodInsertedY + t * (rodWithdrawnY - rodInsertedY);
+        for (const mesh of window.controlRodMeshes) {
+            mesh.position.y += (targetY - mesh.position.y) * 0.15;
+        }
+    }
+
+    function updateWaterMaterial(stage, power01) {
+        if (!window.waterMesh || !window.waterMesh.material) return;
+        const mat = window.waterMesh.material;
+        // Ensure emissive exists (MeshStandardMaterial / MeshPhysicalMaterial)
+        if (!mat.emissive) return;
+        mat.transparent = true;
+
+        const t = performance.now() * 0.001;
+
+        if (stage === 0) {
+            mat.emissive.setHex(0x0066ff);
+            mat.emissiveIntensity = 0.08 + 0.12 * power01;
+            mat.opacity = 0.38;
+        } else if (stage === 1) {
+            mat.emissive.setHex(0x00aaff);
+            mat.emissiveIntensity = 0.25 + 0.30 * power01;
+            mat.opacity = 0.44;
+        } else if (stage === 2) {
+            mat.emissive.setHex(0x00ddff);
+            mat.emissiveIntensity = 0.45 + 0.65 * power01;
+            mat.opacity = 0.50;
+        } else {
+            // Stage 3+ — boiling/flash, blue-white to white
+            mat.emissive.setHex(0xffffff);
+            mat.emissiveIntensity = 0.75 + 0.85 * power01;
+            mat.opacity = 0.28 + 0.14 * Math.sin(t * 9.0);
+        }
+    }
+
+    function updateFuelRods(stage, power01) {
+        if (!Array.isArray(window.fuelRodMeshes)) return;
+        // Guarantee visible deformation at stage 3+ even if power drops post-explosion.
+        const meltFromPower = stage >= 3 ? clamp01((power01 - 0.55) / 0.45) : 0;
+        const meltStageMin = stage >= 4 ? 0.92 : stage === 3 ? 0.65 : 0;
+        const melt = Math.max(meltStageMin, meltFromPower);
+
+        for (let i = 0; i < window.fuelRodMeshes.length; i++) {
+            const mesh = window.fuelRodMeshes[i];
+            const mat = mesh.material;
+            if (!mat || !mat.emissive) continue;
+
+            if (stage === 0) {
+                mat.emissive.setHex(0x331a00);
+                mat.emissiveIntensity = 0.03 + 0.06 * power01;
+                mesh.scale.set(1, 1, 1);
+            } else if (stage === 1) {
+                mat.emissive.setHex(0xff6600);
+                mat.emissiveIntensity = 0.15 + 0.30 * power01;
+                mesh.scale.set(1, 1, 1);
+            } else if (stage === 2) {
+                mat.emissive.setHex(0xff2200);
+                mat.emissiveIntensity = 0.35 + 0.65 * power01;
+                mesh.scale.set(1, 1, 1);
+            } else {
+                mat.emissive.setHex(0xff0000);
+                mat.emissiveIntensity = 0.90 + 0.90 * power01;
+
+                const n = fuelNoise[i] ?? 0.5;
+                const width = 1 + melt * (0.25 + 0.25 * n);
+                const height = 1 - melt * (0.25 + 0.35 * (1 - n));
+                mesh.scale.set(width, Math.max(0.55, height), width);
+            }
+        }
+    }
+
+    function updateCameraShake(stage, power01) {
+        const ampBase = stage === 0 ? 0
+            : stage === 1 ? 0.03
+            : stage === 2 ? 0.10
+            : stage === 3 ? 0.24
+            : 0.35;
+
+        const amp = ampBase * (0.4 + 0.9 * power01);
+        const t = performance.now() * 0.001;
+
+        // Smooth pseudo-noise without per-frame random allocations
+        const ox = (Math.sin(t * 13.7) + Math.sin(t * 29.3) * 0.6) * 0.5 * amp;
+        const oy = (Math.sin(t * 17.9) + Math.sin(t * 31.1) * 0.5) * 0.5 * amp;
+        const oz = (Math.sin(t * 11.1) + Math.sin(t * 23.7) * 0.7) * 0.35 * amp;
+        cameraRig.position.set(ox, oy, oz);
+    }
+
+    function updateBloom(stage, power01) {
+        // Keep subtle glow even in stage 0
+        const targetStrength = stage === 0 ? 0.45
+            : stage === 1 ? 0.65
+            : stage === 2 ? 0.95
+            : stage === 3 ? 1.25
+            : 1.45;
+        bloomPass.strength += (targetStrength * (0.85 + 0.35 * power01) - bloomPass.strength) * 0.12;
+        bloomPass.radius = 0.35;
+        bloomPass.threshold = 0.72;
+    }
+
+    function updateVisuals() {
+        const S = REACTOR_STATE;
+        const stage = S.meltdownStage;
+        const power01 = clamp01(S.powerMW / 6000);
+
+        updateControlRodPositions(S.rodsInsertion);
+        updateWaterMaterial(stage, power01);
+        updateFuelRods(stage, power01);
+        updateCameraShake(stage, power01);
+        updateBloom(stage, power01);
+    }
+    window.updateVisuals = updateVisuals;
+
+    // ==============================================================
+    // TASK 8 — CINEMATIC EXPLOSION SEQUENCE
+    // ==============================================================
+
+    const EXPLOSION_STATE = {
+        isActive: false,
+        isFinished: false,
+        timeElapsed: 0,
+        fireball: null,
+        shockwave: null,
+        mushroomParticles: null,
+        mushroomCap: null,
+        mushroomStem: null,
+        debrisChunks: [],
+        debrisVelocities: [],
+        crater: null,
+        secondaryFireballs: [],
+        explosionGroup: null,
+        savedCameraPos: new THREE.Vector3(),
+        savedControlsTarget: new THREE.Vector3(),
+        savedFogDensity: 0.008,
+        savedAmbientIntensity: 0.4,
+        savedDirLightIntensity: 1.2,
+        savedBloomStrength: 0.75,
+        savedToneMappingExposure: 1.0,
+        orbitAngle: 0,
+    };
+    window.EXPLOSION_STATE = EXPLOSION_STATE;
+
+    function initExplosion() {
+        const EX = EXPLOSION_STATE;
+        EX.explosionGroup = new THREE.Group();
+        EX.explosionGroup.name = 'explosionGroup';
+
+        // --- Fireball (expanding emissive sphere) ---
+        const fbGeo = new THREE.SphereGeometry(1, 24, 18);
+        const fbMat = new THREE.MeshStandardMaterial({
+            color: 0xff6600,
+            emissive: 0xff4400,
+            emissiveIntensity: 3,
+            transparent: true,
+            opacity: 1,
+            depthWrite: false,
+        });
+        EX.fireball = new THREE.Mesh(fbGeo, fbMat);
+        EX.fireball.position.set(0, 6, 0);
+        EX.fireball.scale.set(0.01, 0.01, 0.01);
+        EX.fireball.visible = false;
+        EX.explosionGroup.add(EX.fireball);
+
+        // --- Shockwave ring (expanding torus) ---
+        const swGeo = new THREE.TorusGeometry(1, 0.3, 8, 48);
+        const swMat = new THREE.MeshStandardMaterial({
+            color: 0xffaa44,
+            emissive: 0xff8822,
+            emissiveIntensity: 2,
+            transparent: true,
+            opacity: 0.8,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+        });
+        EX.shockwave = new THREE.Mesh(swGeo, swMat);
+        EX.shockwave.position.set(0, 1, 0);
+        EX.shockwave.rotation.x = Math.PI / 2;
+        EX.shockwave.scale.set(0.01, 0.01, 0.01);
+        EX.shockwave.visible = false;
+        EX.explosionGroup.add(EX.shockwave);
+
+        // --- Mushroom cloud particles (max 1200) ---
+        const PARTICLE_COUNT = 1200;
+        const pPositions = new Float32Array(PARTICLE_COUNT * 3);
+        const pColors = new Float32Array(PARTICLE_COUNT * 3);
+        const pSizes = new Float32Array(PARTICLE_COUNT);
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+            pPositions[i * 3] = 0;
+            pPositions[i * 3 + 1] = 6;
+            pPositions[i * 3 + 2] = 0;
+            const shade = 0.15 + Math.random() * 0.35;
+            const warm = Math.random();
+            pColors[i * 3] = shade + warm * 0.3;
+            pColors[i * 3 + 1] = shade * 0.6 + warm * 0.1;
+            pColors[i * 3 + 2] = shade * 0.3;
+            pSizes[i] = 1.0 + Math.random() * 3.0;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+        pGeo.setAttribute('size', new THREE.BufferAttribute(pSizes, 1));
+        const pMat = new THREE.PointsMaterial({
+            size: 2.0,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+            sizeAttenuation: true,
+        });
+        EX.mushroomParticles = new THREE.Points(pGeo, pMat);
+        EX.mushroomParticles.visible = false;
+        EX.explosionGroup.add(EX.mushroomParticles);
+
+        // --- Mushroom cap (large flattened sphere) ---
+        const capGeo = new THREE.SphereGeometry(5, 20, 14);
+        const capMat = new THREE.MeshStandardMaterial({
+            color: 0x554433,
+            emissive: 0x442200,
+            emissiveIntensity: 0.8,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+        });
+        EX.mushroomCap = new THREE.Mesh(capGeo, capMat);
+        EX.mushroomCap.position.set(0, 25, 0);
+        EX.mushroomCap.scale.set(1, 0.5, 1);
+        EX.mushroomCap.visible = false;
+        EX.explosionGroup.add(EX.mushroomCap);
+
+        // --- Mushroom stem (cylinder) ---
+        const stemGeo = new THREE.CylinderGeometry(1.5, 2.5, 15, 12);
+        const stemMat = new THREE.MeshStandardMaterial({
+            color: 0x665544,
+            emissive: 0x332211,
+            emissiveIntensity: 0.5,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+        });
+        EX.mushroomStem = new THREE.Mesh(stemGeo, stemMat);
+        EX.mushroomStem.position.set(0, 12, 0);
+        EX.mushroomStem.visible = false;
+        EX.explosionGroup.add(EX.mushroomStem);
+
+        // --- 25 Debris chunks ---
+        const debrisGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+        for (let i = 0; i < 25; i++) {
+            const dMat = new THREE.MeshStandardMaterial({
+                color: new THREE.Color().setHSL(0.08 + Math.random() * 0.06, 0.3, 0.2 + Math.random() * 0.2),
+                emissive: 0x331100,
+                emissiveIntensity: Math.random() * 1.5,
+                metalness: 0.6,
+                roughness: 0.5,
+            });
+            const chunk = new THREE.Mesh(debrisGeo, dMat);
+            chunk.position.set(0, 6, 0);
+            chunk.visible = false;
+            chunk.scale.setScalar(0.5 + Math.random() * 1.5);
+            EX.debrisChunks.push(chunk);
+            EX.debrisVelocities.push(new THREE.Vector3(
+                (Math.random() - 0.5) * 20,
+                10 + Math.random() * 15,
+                (Math.random() - 0.5) * 20
+            ));
+            EX.explosionGroup.add(chunk);
+        }
+
+        // --- Crater ---
+        const craterGeo = new THREE.CylinderGeometry(5, 6, 0.5, 24);
+        const craterMat = new THREE.MeshStandardMaterial({
+            color: 0x111111,
+            emissive: 0x220500,
+            emissiveIntensity: 0.3,
+            metalness: 0.2,
+            roughness: 0.9,
+        });
+        EX.crater = new THREE.Mesh(craterGeo, craterMat);
+        EX.crater.position.set(0, -0.25, 0);
+        EX.crater.visible = false;
+        EX.explosionGroup.add(EX.crater);
+
+        // --- 3 Secondary fireballs ---
+        for (let i = 0; i < 3; i++) {
+            const sfGeo = new THREE.SphereGeometry(0.8, 12, 10);
+            const sfMat = new THREE.MeshStandardMaterial({
+                color: 0xff8800,
+                emissive: 0xff5500,
+                emissiveIntensity: 4,
+                transparent: true,
+                opacity: 0,
+                depthWrite: false,
+            });
+            const sf = new THREE.Mesh(sfGeo, sfMat);
+            const angle = (i / 3) * Math.PI * 2;
+            sf.position.set(Math.cos(angle) * 4, 3 + Math.random() * 4, Math.sin(angle) * 4);
+            sf.visible = false;
+            EX.secondaryFireballs.push(sf);
+            EX.explosionGroup.add(sf);
+        }
+
+        scene.add(EX.explosionGroup);
+    }
+
+    function startExplosion() {
+        const EX = EXPLOSION_STATE;
+        if (EX.isActive) return;
+
+        EX.savedCameraPos.copy(camera.position);
+        EX.savedControlsTarget.copy(controls.target);
+        EX.savedFogDensity = scene.fog.density;
+        EX.savedAmbientIntensity = ambientLight.intensity;
+        EX.savedDirLightIntensity = dirLight.intensity;
+        EX.savedBloomStrength = bloomPass.strength;
+        EX.savedToneMappingExposure = renderer.toneMappingExposure;
+
+        controls.enabled = false;
+
+        // Task 11: Camera pullback lerp target
+        EX._pullbackTarget = camera.position.clone().multiplyScalar(1.6);
+        EX._pullbackStart = camera.position.clone();
+        EX._pullbackDone = false;
+
+        // Task 11: Fade out console panels
+        const _pl = document.getElementById('panel-left'), _pr = document.getElementById('panel-right');
+        _pl.style.transition = 'opacity 500ms'; _pr.style.transition = 'opacity 500ms';
+        _pl.style.opacity = '0'; _pr.style.opacity = '0';
+        _pl.style.pointerEvents = 'none'; _pr.style.pointerEvents = 'none';
+
+        initExplosion();
+
+        EX.isActive = true;
+        EX.isFinished = false;
+        EX.timeElapsed = 0;
+        EX.orbitAngle = 0;
+
+        const flashEl = document.getElementById('explosion-flash');
+        flashEl.style.display = 'block';
+        flashEl.style.opacity = '1';
+    }
+    window.startExplosion = startExplosion;
+
+    function updateExplosion(dt) {
+        const EX = EXPLOSION_STATE;
+        if (!EX.isActive) return;
+
+        EX.timeElapsed += dt;
+        const t = EX.timeElapsed;
+        const flashEl = document.getElementById('explosion-flash');
+
+        // ---- T+0.0s — 0.5s: WHITE FLASH + Initial fireball ----
+        if (t < 0.5) {
+            flashEl.style.opacity = String(Math.max(0, 1 - t / 0.5));
+            EX.fireball.visible = true;
+            const fbScale = THREE.MathUtils.lerp(0.5, 6, t / 0.5);
+            EX.fireball.scale.setScalar(fbScale);
+            EX.fireball.material.emissiveIntensity = 5 - t * 4;
+            bloomPass.strength = 3.0 - t * 3;
+            renderer.toneMappingExposure = 3.0 - t * 3;
+        }
+
+        // ---- T+0.5s — 1.5s: Fireball expands, vessel hides, debris spawns ----
+        if (t >= 0.5 && t < 1.5) {
+            flashEl.style.display = 'none';
+            const localT = (t - 0.5) / 1.0;
+            const fbScale = THREE.MathUtils.lerp(6, 15, localT);
+            EX.fireball.scale.setScalar(fbScale);
+            EX.fireball.material.opacity = 1 - localT * 0.3;
+            EX.fireball.material.emissiveIntensity = 3 - localT * 1.5;
+            EX.fireball.material.emissive.setHex(localT < 0.5 ? 0xff4400 : 0xcc2200);
+            if (t >= 0.6 && reactorGroup.visible) {
+                reactorGroup.visible = false;
+            }
+            if (t >= 0.7) {
+                EX.crater.visible = true;
+                for (let i = 0; i < EX.debrisChunks.length; i++) {
+                    EX.debrisChunks[i].visible = true;
+                }
+            }
+            if (t >= 0.8) {
+                EX.shockwave.visible = true;
+                const swT = (t - 0.8) / 0.7;
+                const swScale = THREE.MathUtils.lerp(1, 25, swT);
+                EX.shockwave.scale.setScalar(swScale);
+                EX.shockwave.material.opacity = 0.8 * (1 - swT);
+            }
+            bloomPass.strength = THREE.MathUtils.lerp(1.8, 1.2, localT);
+            renderer.toneMappingExposure = THREE.MathUtils.lerp(1.8, 1.2, localT);
+        }
+
+        // ---- T+1.5s — 3.0s: Shockwave completes, mushroom cloud rises ----
+        if (t >= 1.5 && t < 3.0) {
+            const localT = (t - 1.5) / 1.5;
+            if (EX.shockwave.visible) {
+                const swScale = THREE.MathUtils.lerp(25, 50, Math.min(localT * 2, 1));
+                EX.shockwave.scale.setScalar(swScale);
+                EX.shockwave.material.opacity = Math.max(0, 0.3 - localT * 0.4);
+                if (EX.shockwave.material.opacity <= 0) EX.shockwave.visible = false;
+            }
+            const fbScale = THREE.MathUtils.lerp(15, 8, localT);
+            EX.fireball.scale.setScalar(fbScale);
+            EX.fireball.material.opacity = Math.max(0, 0.7 - localT * 0.5);
+            EX.fireball.material.emissive.setHex(0x881100);
+            EX.fireball.material.emissiveIntensity = 1.5 * (1 - localT);
+            EX.mushroomParticles.visible = true;
+            EX.mushroomParticles.material.opacity = Math.min(1, localT * 2);
+            const positions = EX.mushroomParticles.geometry.attributes.position.array;
+            const PARTICLE_COUNT = positions.length / 3;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const angle = (i / PARTICLE_COUNT) * Math.PI * 2 * 5 + t;
+                const heightT = localT * (0.5 + 0.5 * (i / PARTICLE_COUNT));
+                const radius = 1.5 + Math.sin(i * 0.7) * 3 * localT;
+                if (i < PARTICLE_COUNT * 0.6) {
+                    positions[i * 3] = Math.cos(angle) * radius * 0.5;
+                    positions[i * 3 + 1] = 6 + heightT * 20;
+                    positions[i * 3 + 2] = Math.sin(angle) * radius * 0.5;
+                } else {
+                    const capT = Math.max(0, (localT - 0.3) / 0.7);
+                    const capRadius = radius * 2 * capT;
+                    positions[i * 3] = Math.cos(angle) * capRadius;
+                    positions[i * 3 + 1] = 6 + heightT * 22 + capT * 3;
+                    positions[i * 3 + 2] = Math.sin(angle) * capRadius;
+                }
+            }
+            EX.mushroomParticles.geometry.attributes.position.needsUpdate = true;
+            EX.mushroomCap.visible = true;
+            EX.mushroomStem.visible = true;
+            EX.mushroomCap.material.opacity = localT * 0.7;
+            EX.mushroomStem.material.opacity = localT * 0.6;
+            EX.mushroomCap.position.y = 20 + localT * 10;
+            EX.mushroomCap.scale.set(1 + localT * 1.5, 0.5 + localT * 0.3, 1 + localT * 1.5);
+            EX.mushroomStem.position.y = 10 + localT * 5;
+            EX.mushroomStem.scale.set(1, 1 + localT * 0.5, 1);
+            bloomPass.strength = THREE.MathUtils.lerp(1.2, 0.9, localT);
+            renderer.toneMappingExposure = THREE.MathUtils.lerp(1.2, 1.0, localT);
+        }
+
+        // ---- T+3.0s — 5.0s: Secondary explosions, mushroom matures ----
+        if (t >= 3.0 && t < 5.0) {
+            const localT = (t - 3.0) / 2.0;
+            for (let i = 0; i < EX.secondaryFireballs.length; i++) {
+                const sf = EX.secondaryFireballs[i];
+                sf.visible = true;
+                const sfPhase = (localT * 3 + i * 0.8) % 1.0;
+                sf.material.opacity = sfPhase < 0.5 ? sfPhase * 2 : (1 - sfPhase) * 2;
+                const sfScale = 0.5 + sfPhase * 2;
+                sf.scale.setScalar(sfScale);
+                sf.material.emissiveIntensity = 4 * sf.material.opacity;
+            }
+            if (EX.fireball.visible) {
+                EX.fireball.material.opacity = Math.max(0, 0.2 - localT * 0.3);
+                if (EX.fireball.material.opacity <= 0) EX.fireball.visible = false;
+            }
+            const positions = EX.mushroomParticles.geometry.attributes.position.array;
+            const PARTICLE_COUNT = positions.length / 3;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                positions[i * 3 + 1] += dt * (1.5 + Math.random() * 0.5);
+                positions[i * 3] += (Math.random() - 0.5) * dt * 0.3;
+                positions[i * 3 + 2] += (Math.random() - 0.5) * dt * 0.3;
+            }
+            EX.mushroomParticles.geometry.attributes.position.needsUpdate = true;
+            EX.mushroomCap.position.y += dt * 1.5;
+            EX.mushroomCap.scale.x += dt * 0.2;
+            EX.mushroomCap.scale.z += dt * 0.2;
+            EX.mushroomStem.position.y += dt * 0.5;
+        }
+
+        // ---- T+5.0s — 7.0s: Scene darkening, debris settling ----
+        if (t >= 5.0 && t < 7.0) {
+            const localT = (t - 5.0) / 2.0;
+            scene.fog.density = THREE.MathUtils.lerp(0.008, 0.025, localT);
+            ambientLight.intensity = THREE.MathUtils.lerp(0.4, 0.15, localT);
+            dirLight.intensity = THREE.MathUtils.lerp(1.2, 0.4, localT);
+            for (let i = 0; i < EX.secondaryFireballs.length; i++) {
+                const sf = EX.secondaryFireballs[i];
+                sf.material.opacity *= (1 - localT);
+                if (localT > 0.8) sf.visible = false;
+            }
+            const positions = EX.mushroomParticles.geometry.attributes.position.array;
+            const PARTICLE_COUNT = positions.length / 3;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                positions[i * 3 + 1] += dt * 0.5;
+                positions[i * 3] += (Math.random() - 0.5) * dt * 0.5;
+                positions[i * 3 + 2] += (Math.random() - 0.5) * dt * 0.5;
+            }
+            EX.mushroomParticles.geometry.attributes.position.needsUpdate = true;
+            EX.mushroomParticles.material.opacity = Math.max(0.3, 1 - localT * 0.7);
+            EX.mushroomCap.material.emissiveIntensity *= (1 - dt * 0.3);
+            EX.mushroomStem.material.emissiveIntensity *= (1 - dt * 0.3);
+            bloomPass.strength = THREE.MathUtils.lerp(0.9, 0.5, localT);
+        }
+
+        // ---- T+7.0s — 8.0s: Final settling ----
+        if (t >= 7.0 && t < 8.0) {
+            scene.fog.density = 0.025;
+            ambientLight.intensity = 0.15;
+            const positions = EX.mushroomParticles.geometry.attributes.position.array;
+            const PARTICLE_COUNT = positions.length / 3;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                positions[i * 3 + 1] += dt * 0.2;
+                positions[i * 3] += (Math.random() - 0.5) * dt * 0.3;
+                positions[i * 3 + 2] += (Math.random() - 0.5) * dt * 0.3;
+            }
+            EX.mushroomParticles.geometry.attributes.position.needsUpdate = true;
+        }
+
+        // ---- T+8.0s: Show buttons ----
+        if (t >= 8.0 && !EX.isFinished) {
+            EX.isFinished = true;
+            document.getElementById('btn-map-skazenia').style.display = 'block';
+            document.getElementById('btn-explosion-reset').style.display = 'block';
+        }
+
+        // ---- DEBRIS PHYSICS (from T+0.7s) ----
+        if (t >= 0.7) {
+            const gravity = -25;
+            for (let i = 0; i < EX.debrisChunks.length; i++) {
+                const chunk = EX.debrisChunks[i];
+                if (!chunk.visible) continue;
+                const vel = EX.debrisVelocities[i];
+                vel.y += gravity * dt;
+                chunk.position.x += vel.x * dt;
+                chunk.position.y += vel.y * dt;
+                chunk.position.z += vel.z * dt;
+                chunk.rotation.x += dt * (3 + i * 0.2);
+                chunk.rotation.z += dt * (2 + i * 0.15);
+                if (chunk.position.y < 0.2) {
+                    chunk.position.y = 0.2;
+                    vel.y *= -0.3;
+                    vel.x *= 0.7;
+                    vel.z *= 0.7;
+                    if (Math.abs(vel.y) < 0.5) {
+                        vel.y = 0;
+                        vel.x *= 0.9;
+                        vel.z *= 0.9;
+                    }
+                }
+            }
+        }
+
+        // ---- CAMERA: pullback lerp for first 1s, then orbit ----
+        if (!EX._pullbackDone && t < 1.0 && EX._pullbackStart && EX._pullbackTarget) {
+            const pf = Math.min(t, 1.0);
+            camera.position.lerpVectors(EX._pullbackStart, EX._pullbackTarget, pf);
+            camera.lookAt(0, 5, 0);
+        } else {
+            if (!EX._pullbackDone) EX._pullbackDone = true;
+            EX.orbitAngle += dt * 0.15;
+            const camDist = 35;
+            const camHeight = 20 + Math.min(t * 2, 15);
+            const targetX = Math.cos(EX.orbitAngle) * camDist;
+            const targetZ = Math.sin(EX.orbitAngle) * camDist;
+            camera.position.x += (targetX - camera.position.x) * 0.02;
+            camera.position.y += (camHeight - camera.position.y) * 0.02;
+            camera.position.z += (targetZ - camera.position.z) * 0.02;
+            camera.lookAt(0, 8 + Math.min(t, 5) * 2, 0);
+        }
+        if (t < 4.0) {
+            const shakeAmp = 0.5 * Math.max(0, 1 - t / 4);
+            cameraRig.position.x = (Math.random() - 0.5) * shakeAmp;
+            cameraRig.position.y = (Math.random() - 0.5) * shakeAmp;
+            cameraRig.position.z = (Math.random() - 0.5) * shakeAmp;
+        } else {
+            cameraRig.position.set(0, 0, 0);
+        }
+    }
+    window.updateExplosion = updateExplosion;
+
+    function cleanupExplosion() {
+        const EX = EXPLOSION_STATE;
+        if (!EX.isActive && !EX.isFinished) return;
+        if (EX.explosionGroup) {
+            EX.explosionGroup.traverse((child) => {
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material.forEach(m => m.dispose());
+                    } else {
+                        child.material.dispose();
+                    }
+                }
+            });
+            scene.remove(EX.explosionGroup);
+            EX.explosionGroup = null;
+        }
+        EX.fireball = null;
+        EX.shockwave = null;
+        EX.mushroomParticles = null;
+        EX.mushroomCap = null;
+        EX.mushroomStem = null;
+        EX.debrisChunks = [];
+        EX.debrisVelocities = [];
+        EX.crater = null;
+        EX.secondaryFireballs = [];
+        camera.position.copy(EX.savedCameraPos);
+        controls.target.copy(EX.savedControlsTarget);
+        controls.enabled = true;
+        controls.update();
+        cameraRig.position.set(0, 0, 0);
+        scene.fog.density = EX.savedFogDensity;
+        ambientLight.intensity = EX.savedAmbientIntensity;
+        dirLight.intensity = EX.savedDirLightIntensity;
+        bloomPass.strength = EX.savedBloomStrength;
+        renderer.toneMappingExposure = EX.savedToneMappingExposure;
+        reactorGroup.visible = true;
+        document.getElementById('explosion-flash').style.display = 'none';
+        document.getElementById('btn-map-skazenia').style.display = 'none';
+        document.getElementById('btn-explosion-reset').style.display = 'none';
+        EX.isActive = false;
+        EX.isFinished = false;
+        EX.timeElapsed = 0;
+        EX.orbitAngle = 0;
+    }
+    window.cleanupExplosion = cleanupExplosion;
+
+    // ==============================================================
+    // RESIZE HANDLER
+    // ==============================================================
+    function onResize() {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (w === 0 || h === 0) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+        composer.setSize(w, h);
+        bloomPass.setSize(w, h);
+    }
+
+    window.addEventListener('resize', onResize);
+    // Use ResizeObserver for container-level changes
+    const resizeObserver = new ResizeObserver(() => onResize());
+    resizeObserver.observe(container);
+    onResize();
+
+    // ==============================================================
+    // CLOCK (header)
+    // ==============================================================
+    function updateClock() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        document.getElementById('clock-display').textContent = `${hh}:${mm}:${ss}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ==============================================================
+    // TASK 7 — MELTDOWN VISUAL ESCALATION
+    // ==============================================================
+    let lastPowerMW = REACTOR_STATE.powerMW;
+    let lastTempCore = REACTOR_STATE.tempCore;
+    let flashTimeout = null;
+
+    function updateMeltdownOverlays(dt) {
+        const stage = REACTOR_STATE.meltdownStage;
+        
+        // Update data-stage attribute on <html>
+        document.documentElement.setAttribute('data-stage', stage);
+        
+        // Stage 3: Countdown timer
+        if (stage === 3) {
+            const powerDiff = 5000 - REACTOR_STATE.powerMW;
+            const tempDiff = 400 - REACTOR_STATE.tempCore;
+            const powerRate = (REACTOR_STATE.powerMW - lastPowerMW) / dt;
+            const tempRate = (REACTOR_STATE.tempCore - lastTempCore) / dt;
+            
+            let timeToExplosion = 999;
+            if (powerRate > 0.1) {
+                timeToExplosion = Math.min(timeToExplosion, powerDiff / powerRate);
+            }
+            if (tempRate > 0.1) {
+                timeToExplosion = Math.min(timeToExplosion, tempDiff / tempRate);
+            }
+            
+            const seconds = Math.max(0, Math.ceil(timeToExplosion));
+            document.getElementById('countdown-seconds').textContent = seconds;
+            
+            // Random white flashes (10% chance per frame when stage 3)
+            if (Math.random() < 0.1) {
+                const flashEl = document.getElementById('fx-flash');
+                flashEl.classList.add('active');
+                if (flashTimeout) clearTimeout(flashTimeout);
+                flashTimeout = setTimeout(() => flashEl.classList.remove('active'), 80);
+            }
+            
+            // Screen shake via transform
+            const shakeX = (Math.random() - 0.5) * 10;
+            const shakeY = (Math.random() - 0.5) * 10;
+            document.body.style.transform = `translate(${shakeX}px, ${shakeY}px)`;
+        } else {
+            document.body.style.transform = '';
+            if (flashTimeout) {
+                clearTimeout(flashTimeout);
+                flashTimeout = null;
+            }
+            document.getElementById('fx-flash').classList.remove('active');
+        }
+        
+        // Track previous values for rate calculation
+        lastPowerMW = REACTOR_STATE.powerMW;
+        lastTempCore = REACTOR_STATE.tempCore;
+    }
+
+    // ==============================================================
+    // ANIMATION LOOP WITH DELTA-TIME CLAMPING
+    // ==============================================================
+    const clock = new THREE.Clock();
+    let frameCount = 0;
+    let fpsAccum = 0;
+    let lastFpsUpdate = performance.now();
+
+    function animate() {
+        requestAnimationFrame(animate);
+
+        // Delta time clamped to max 100ms (prevents physics explosion on tab-return)
+        const rawDelta = clock.getDelta();
+        const dt = Math.min(rawDelta, 0.1); // 100ms max = 0.1s
+
+        // FPS calculation
+        frameCount++;
+        fpsAccum += rawDelta;
+        const now = performance.now();
+        if (now - lastFpsUpdate >= 500) {
+            const fps = Math.round(frameCount / fpsAccum);
+            window.__fps = fps;
+            document.getElementById('fps-display').textContent = `${fps} FPS`;
+            frameCount = 0;
+            fpsAccum = 0;
+            lastFpsUpdate = now;
+        }
+
+        // Physics tick (must run BEFORE overlays to get current frame's stage)
+        updatePhysics(dt);
+
+        // Task 7 — Meltdown Visual Escalation
+        updateMeltdownOverlays(dt);
+
+        // Update gauge UI (Task 5)
+        updateGauges();
+
+        // Visual progression (Task 6)
+        updateVisuals();
+
+        // Task 8 — Explosion trigger + update
+        if (REACTOR_STATE.meltdownStage === 4 && !EXPLOSION_STATE.isActive && !EXPLOSION_STATE.isFinished) {
+            startExplosion();
+        }
+        if (EXPLOSION_STATE.isActive) {
+            updateExplosion(dt);
+        }
+
+        // Update controls last (camera damping stays stable; shake uses cameraRig)
+        if (!EXPLOSION_STATE.isActive) controls.update();
+
+        // Render with bloom
+        composer.render();
+    }
+
+    // Start the loop
+    animate();
+
+    // ==============================================================
+    // LEAFLET MAP INITIALIZATION
+    // ==============================================================
+    try {
+        const map = L.map('leaflet-map', {
+            center: [51.40, 21.15],
+            zoom: 10,
+            zoomControl: false,
+            attributionControl: false,
+            dragging: false,
+            scrollWheelZoom: false,
+            doubleClickZoom: false,
+            touchZoom: false,
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+        }).addTo(map);
+
+        // Marker for reactor location
+        const reactorIcon = L.divIcon({
+            className: '',
+            html: `<div style="
+                width:12px; height:12px; border-radius:50%;
+                background: var(--cyan, #00f0ff);
+                box-shadow: 0 0 10px rgba(0,240,255,0.5);
+                border: 2px solid rgba(255,255,255,0.6);
+            "></div>`,
+            iconSize: [12, 12],
+            iconAnchor: [6, 6],
+        });
+
+        L.marker([51.40, 21.15], { icon: reactorIcon }).addTo(map);
+    } catch (e) {
+        // Leaflet may fail if tiles don't load — non-critical
+        console.warn('Leaflet init warning:', e);
+    }
+
+    // ==============================================================
+    // ROD SLIDER — Wired to REACTOR_STATE (Task 5)
+    // ==============================================================
+    const rodSlider = document.getElementById('rod-slider');
+    const rodValueDisplay = document.getElementById('rod-value');
+
+    rodSlider.addEventListener('input', () => {
+        const val = parseFloat(rodSlider.value);
+        rodValueDisplay.textContent = `${Math.round(val)}%`;
+        REACTOR_STATE.targetRodInsertion = val;
+        // Un-SCRAM if operator manually adjusts rods
+        if (REACTOR_STATE.isScrammed && val < 100) {
+            REACTOR_STATE.isScrammed = false;
+        }
+    });
+
+    // ==============================================================
+    // BUTTON HANDLERS — Wired to REACTOR_STATE (Task 5)
+    // ==============================================================
+
+    // Start reactor
+    function startReactor() {
+        if (REACTOR_STATE.meltdownStage >= 4) return; // Can't start destroyed reactor
+        REACTOR_STATE.isRunning = true;
+        REACTOR_STATE.isScrammed = false;
+        REACTOR_STATE.targetRodInsertion = 100; // Start safe
+        rodSlider.value = 100;
+        rodValueDisplay.textContent = '100%';
+    }
+    window.startReactor = startReactor;
+
+    // SCRAM (emergency shutdown)
+    function scramReactor() {
+        if (REACTOR_STATE.meltdownStage >= 3) return; // Blocked at meltdown
+        REACTOR_STATE.isScrammed = true;
+        REACTOR_STATE.targetRodInsertion = 100;
+        rodSlider.value = 100;
+        rodValueDisplay.textContent = '100%';
+    }
+    window.scramReactor = scramReactor;
+
+    document.getElementById('btn-scram').addEventListener('click', () => {
+        scramReactor();
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+        startReactor();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+        cleanupExplosion();
+        resetReactorState();
+        rodSlider.value = 100;
+        rodValueDisplay.textContent = '100%';
+        updateGauges(); // Immediately refresh UI
+    });
+
+    // Task 8 — Explosion button handlers
+    document.getElementById('btn-explosion-reset').addEventListener('click', async () => {
+        await fadeToBlack(500);
+        cleanupExplosion();
+        resetReactorState();
+        rodSlider.value = 100;
+        rodValueDisplay.textContent = '100%';
+        updateGauges();
+        await fadeFromBlack(500);
+    });
+
+    // Task 9 — Map view switching
+    async function showMapView() {
+        await fadeToBlack(500);
+        document.getElementById('app').style.display = 'none';
+        document.getElementById('warning-overlay').style.display = 'none';
+        document.getElementById('btn-map-skazenia').style.display = 'none';
+        document.getElementById('btn-explosion-reset').style.display = 'none';
+        const mapEl = document.getElementById('radiation-map');
+        mapEl.style.display = 'block';
+        if (controls) controls.enabled = false;
+        try {
+            if (!window.__leafletMap) {
+                window.__leafletMap = L.map('leaflet-host').setView([51.4027, 21.1471], 10);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(window.__leafletMap);
+                L.circleMarker([51.4027, 21.1471], { color:'red', fillColor:'#ff0000', fillOpacity:0.5, radius:12 })
+                    .addTo(window.__leafletMap).bindPopup('\u2622 Miejsce wybuchu \u2014 Radom').openPopup();
+                startRadiationSimulation(mapEl);
+            }
+            setTimeout(() => window.__leafletMap && window.__leafletMap.invalidateSize(), 100);
+        } catch (e) {
+            console.warn('[PWR] showMapView Leaflet error:', e);
+        }
+        await fadeFromBlack(500);
+    }
+    window.showMapView = showMapView;
+
+    async function showReactorView() {
+        await fadeToBlack(500);
+        document.getElementById('radiation-map').style.display = 'none';
+        if (window.__leafletMap) {
+            try { window.__leafletMap.remove(); } catch(e) {}
+            window.__leafletMap = null;
+        }
+        document.getElementById('app').style.display = '';
+        if (RAD.animId) { cancelAnimationFrame(RAD.animId); RAD.animId = 0; }
+        cleanupExplosion();
+        resetReactorState();
+        rodSlider.value = 100;
+        rodValueDisplay.textContent = '100%';
+        updateGauges();
+        if (controls) controls.enabled = true;
+        if (window.__renderer) window.__renderer.setSize(window.innerWidth, window.innerHeight);
+        await fadeFromBlack(500);
+    }
+    window.showReactorView = showReactorView;
+
+    document.getElementById('btn-map-skazenia').addEventListener('click', showMapView);
+    document.getElementById('btn-back-reactor').addEventListener('click', showReactorView);
+
+    // ==============================================================
+    // EXPOSE SCENE OBJECTS FOR FUTURE TASKS
+    // ==============================================================
+    window.__scene = scene;
+    window.__camera = camera;
+    window.__renderer = renderer;
+    window.__controls = controls;
+    window.__clock = clock;
+
+    // ==============================================================
+    // TASK 10 — RADIATION CLOUD SIMULATION (advection-diffusion)
+    // ==============================================================
+    const RAD = { grid: new Float32Array(40000), tmp: new Float32Array(40000), step: 0, isRunning: true, speed: 5, animId: 0, lastT: 0 };
+    window.RADIATION_STATE = RAD;
+    const RAD_CENTER = [51.4027, 21.1471], RAD_CELL = 0.005, RAD_D = 0.01;
+    const RAD_WIND_DX = 0.3, RAD_WIND_DY = 0.3; // NW→SE at 135°, ~0.3 cell/step
+
+    function initRadGrid() {
+        RAD.grid.fill(0); RAD.step = 0; RAD.isRunning = true; RAD.lastT = 0;
+        for (let i = 0; i < 200; i++) for (let j = 0; j < 200; j++) {
+            const dx = i - 100, dy = j - 100, r2 = dx*dx + dy*dy;
+            RAD.grid[i * 200 + j] = Math.exp(-r2 / 32); // σ≈4 cells
+        }
+    }
+
+    function stepRadiation() {
+        const g = RAD.grid, t = RAD.tmp, N = 200;
+        t.set(g);
+        for (let i = 1; i < N-1; i++) for (let j = 1; j < N-1; j++) {
+            const idx = i*N+j;
+            g[idx] = t[idx] + RAD_D * (t[(i-1)*N+j] + t[(i+1)*N+j] + t[i*N+j-1] + t[i*N+j+1] - 4*t[idx]);
+        }
+        t.set(g);
+        const fdx = RAD_WIND_DX, fdy = RAD_WIND_DY, idx0 = Math.floor(fdx), idy0 = Math.floor(fdy);
+        const fx = fdx - idx0, fy = fdy - idy0;
+        for (let i = 1; i < N-1; i++) for (let j = 1; j < N-1; j++) {
+            const si = i - idx0, sj = j - idy0;
+            if (si < 1 || si >= N-2 || sj < 1 || sj >= N-2) { g[i*N+j] = 0; continue; }
+            g[i*N+j] = t[si*N+sj]*(1-fx)*(1-fy) + t[(si+1)*N+sj]*fx*(1-fy) + t[si*N+sj+1]*(1-fx)*fy + t[(si+1)*N+sj+1]*fx*fy;
+        }
+        for (let i = 0; i < 40000; i++) g[i] *= 0.999;
+        RAD.step++;
+    }
+
+    function getRadColor(v) {
+        if (v < 0.1) return null;
+        if (v < 0.3) return 'rgba(255,255,0,0.3)';
+        if (v < 0.5) return 'rgba(255,165,0,0.4)';
+        if (v < 0.7) return 'rgba(255,0,0,0.5)';
+        if (v < 0.9) return 'rgba(139,0,0,0.6)';
+        return 'rgba(128,0,128,0.7)';
+    }
+
+    function renderRadCloud(cv, map) {
+        const ctx = cv.getContext('2d');
+        cv.width = cv.parentElement.offsetWidth; cv.height = cv.parentElement.offsetHeight;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        const N = 200, g = RAD.grid;
+        const tl = map.latLngToContainerPoint([RAD_CENTER[0]+100*RAD_CELL, RAD_CENTER[1]-100*RAD_CELL]);
+        const br = map.latLngToContainerPoint([RAD_CENTER[0]-100*RAD_CELL, RAD_CENTER[1]+100*RAD_CELL]);
+        const pw = (br.x - tl.x) / N, ph = (br.y - tl.y) / N;
+        if (pw < 0.5 || ph < 0.5) return;
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+            const c = getRadColor(g[i*N+j]);
+            if (!c) continue;
+            const px = tl.x + j * pw, py = tl.y + i * ph;
+            if (px < -pw || py < -ph || px > cv.width+pw || py > cv.height+ph) continue;
+            ctx.fillStyle = c;
+            ctx.fillRect(px, py, Math.ceil(pw)+1, Math.ceil(ph)+1);
+        }
+    }
+
+    function startRadiationSimulation(mapEl) {
+        const cv = document.getElementById('radiation-canvas');
+        const map = window.__leafletMap;
+        initRadGrid();
+        const timerEl = document.getElementById('radiation-timer');
+        map.on('move zoom', () => renderRadCloud(cv, map));
+        function simLoop(ts) {
+            RAD.animId = requestAnimationFrame(simLoop);
+            if (!RAD.isRunning || RAD.step >= 72) return;
+            if (!RAD.lastT) RAD.lastT = ts;
+            if (ts - RAD.lastT >= 1000 / RAD.speed) {
+                RAD.lastT = ts;
+                stepRadiation();
+                timerEl.textContent = 'Czas od wybuchu: ' + RAD.step + ' godzin';
+                renderRadCloud(cv, map);
+            }
+        }
+        renderRadCloud(cv, map);
+        RAD.animId = requestAnimationFrame(simLoop);
+    }
+    window.startRadiationSimulation = startRadiationSimulation;
+
+    document.getElementById('loading-overlay').style.display = 'none';
+    console.log('[PWR Simulator] Inicjalizacja zakończona.');
+
+} catch (err) {
+    console.error('[PWR Simulator] Błąd inicjalizacji:', err);
+    const loadingOverlay = document.getElementById('loading-overlay');
+    if (loadingOverlay) {
+        loadingOverlay.style.display = 'flex';
+        const spinner = loadingOverlay.querySelector('.spinner');
+        if (spinner) spinner.style.display = 'none';
+        const errorEl = document.getElementById('load-error');
+        if (errorEl) {
+            errorEl.textContent = 'Wystąpił błąd podczas ładowania symulacji. Sprawdź konsolę i odśwież stronę.';
+            errorEl.style.display = 'block';
+        }
+    }
+}
+</script>
+
+</body>
+</html>
